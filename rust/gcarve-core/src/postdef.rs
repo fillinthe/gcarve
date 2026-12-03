@@ -1150,6 +1150,16 @@ fn build_library() -> Vec<PostDef> {
         ..base("winpc-mm", "WinPC-NC (mm, .nc)", "WinPC-NC", "Stepcraft (WinPC-NC), CNC-Step High-Z S, Haase, Lewetz", "nc")
     });
     iso(&mut v, "format4-mm", "Felder Format-4 F4Integrate (ISO import, mm, .iso)", "F4Integrate", "Felder Format-4 profit", false, "iso", &osai);
+    // ---- GRBL senders that take over at M6 (gSender's tool-change wizard / fixed tool sensor, Carbide Motion's
+    // BitSetter): the whole job in one file, an M6 before every bit, the first one too (inbox #236)
+    const M6_MACHINES: &str = "Shapeoko, LongMill, AltMill, X-Carve and other GRBL machines run from gSender or Carbide Motion";
+    grbl_like(&mut v, "grbl-m6-in", "GRBL, one file with tool changes (gSender; inch, .nc)", "GRBL + gSender", M6_MACHINES, true, "nc");
+    grbl_like(&mut v, "grbl-m6-mm", "GRBL, one file with tool changes (gSender; mm, .nc)", "GRBL + gSender", M6_MACHINES, false, "nc");
+    let n = v.len();
+    for d in &mut v[n - 2..] {
+        d.header = d.header.replace("(Tool: {TOOLNAME})\n", "").replace("M3 S{RPM}\nG4 P2\n", "");
+        d.tool_change = "({TOOLNAME})\nM5\nG0 Z{SAFEZ}\nT{TOOLNUM} M6\nM3 S{RPM}\nG4 P2\n".into();
+    }
     // ---- makers' own dialects, translated from their Vectric posts by `pp_export` (tests) and cleaned by hand
     v.extend(serde_json::from_str::<Vec<PostDef>>(include_str!("posts_extra.json")).expect("posts_extra.json"));
     // ---- plasma tables (plasma.rs writes these files: only id, names, units and style matter here)
@@ -1634,6 +1644,28 @@ mod tests {
             assert_eq!(lines.iter().filter(|l| l.starts_with("G3") && l.contains('I') && l.contains('J')).count(), 2, "{text}");
             let m5 = lines.iter().rposition(|l| *l == "M5").unwrap();
             assert!(m5 > plunge && lines[m5..].contains(&"M2"), "{text}");
+        }
+    }
+
+    /// gSender (and Carbide Motion) stop at M6 and measure the new bit: the job is one file, every bit has its M6
+    /// with the spindle off before it, and only the end of the file has M30.
+    #[test]
+    fn the_grbl_tool_change_style_is_one_file_with_an_m6_before_every_bit() {
+        let tp = crate::job::Toolpath { name: "Cut".into(), feed_xy: 100.0, feed_z: 30.0, moves: vec![Move::rapid(Some(1.0), Some(0.0), Some(0.5)), Move::linear(None, None, Some(-0.1)), Move::rapid(None, None, Some(0.5))], ..Default::default() };
+        let job = |slot, rpm| Job { filename: "k".into(), tool: "Bit".into(), rpm, slot, toolpaths: vec![tp.clone()], ..Default::default() };
+        for (id, unit) in [("grbl-m6-in", "G20"), ("grbl-m6-mm", "G21")] {
+            let out = post_jobs(&[job(1, 18000), job(2, 12000)], find_post(id).unwrap());
+            assert_eq!(out.len(), 1, "one file");
+            let text = &out[0].text;
+            let lines: Vec<&str> = text.lines().collect();
+            assert!(lines.iter().any(|l| l.contains(unit)), "{text}");
+            let at = |w: &str| lines.iter().position(|l| *l == w).unwrap_or_else(|| panic!("{w} missing in\n{text}"));
+            let (t1, t2) = (at("T1 M6"), at("T2 M6"));
+            assert!(lines[..t1].iter().all(|l| !l.starts_with("M3") && !l.starts_with("G1")), "nothing runs before the first M6\n{text}");
+            assert!(at("M3 S18000") > t1 && at("M3 S18000") < t2 && at("M3 S12000") > t2, "{text}");
+            assert_eq!(lines[t2 - 2], "M5", "spindle off before the change\n{text}");
+            assert_eq!(lines.iter().filter(|l| **l == "M30").count(), 1, "{text}");
+            assert_eq!(lines.last(), Some(&"M30"));
         }
     }
 

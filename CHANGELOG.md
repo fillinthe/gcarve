@@ -2,6 +2,12 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.44 (2026-12-03)
+
+New
+- G-code style "GRBL, one file with tool changes (gSender)", inch and mm: a job with several bits is written as one file. Before every bit, the first too, the spindle stops, the bit lifts and an `M6` follows, so gSender (tool-change wizard or fixed tool sensor) or Carbide Motion (BitSetter) pauses there and measures the new bit. The file ends once, with the spindle off. The plain GRBL styles still write one file per bit: GRBL itself refuses `M6`.
+- The gSender controller on Shapeoko machines now picks this style.
+
 ## 0.1.43 (2026-12-03)
 
 New
