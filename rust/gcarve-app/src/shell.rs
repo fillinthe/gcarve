@@ -806,6 +806,7 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
                 s.item(i18n::t("New Tray or Cutting Board…"), "", true, "tray");
                 s.item(i18n::t("New Cabinet…"), "", true, "cabinet");
                 s.item(i18n::t("New Cabinet Doors…"), "", true, "doors");
+                s.item(i18n::t("New Cut Plan…"), "", true, "cutplan");
                 s.item(i18n::t("New Clock…"), "", true, "clock");
                 s.item(i18n::t("New Spoilboard…"), "", true, "spoilboard");
             });

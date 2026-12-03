@@ -18,6 +18,7 @@ pub mod shapes;
 pub mod sign;
 pub mod tray;
 pub mod cabinet;
+pub mod cutplan;
 pub mod doors;
 pub mod clock;
 pub mod spoilboard;
@@ -82,6 +83,9 @@ pub struct Dialogs {
     /// File › New Tray…; like the sign, the spec waits in `new_tray`
     pub tray: Option<tray::TrayDialog>,
     pub new_tray: Option<tray::TraySpec>,
+    /// File › New Cut Plan…; the spec waits in `new_cutplan`
+    pub cutplan: Option<cutplan::CutPlanDialog>,
+    pub new_cutplan: Option<cutplan::CutPlanSpec>,
     /// File › New Cabinet Doors…; the spec waits in `new_doors`
     pub doors: Option<doors::DoorDialog>,
     pub new_doors: Option<doors::DoorSpec>,
@@ -151,6 +155,7 @@ impl Dialogs {
             "sign" => self.sign = Some(sign::SignDialog::new(&canvas.doc)),
             "tray" => self.tray = Some(tray::TrayDialog::new(&canvas.doc)),
             "doors" => self.doors = Some(doors::DoorDialog::new(&canvas.doc)),
+            "cutplan" => self.cutplan = Some(cutplan::CutPlanDialog::new(&canvas.doc)),
             "cabinet" => self.cabinet = Some(cabinet::CabinetDialog::new(&canvas.doc)),
             "clock" => self.clock = Some(clock::ClockDialog::new(&canvas.doc)),
             "spoilboard" => self.spoil = Some(spoilboard::SpoilDialog::new(&canvas.doc)),
@@ -337,6 +342,13 @@ impl Dialogs {
                 self.cabinet = Some(d);
             } else {
                 self.new_cabinet = d.done.take();
+            }
+        }
+        if let Some(mut d) = self.cutplan.take() {
+            if d.ui(ctx, host) {
+                self.cutplan = Some(d);
+            } else {
+                self.new_cutplan = d.done.take();
             }
         }
         if let Some(mut d) = self.doors.take() {

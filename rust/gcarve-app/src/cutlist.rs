@@ -9,6 +9,7 @@ use gcarve_ui::i18n;
 use gcarve_core::document::{Document, TextItem};
 use gcarve_core::geom::{make_rect, pt};
 
+#[derive(Clone, Debug)]
 pub struct Part {
     pub name: String,
     pub length: f64,
@@ -59,30 +60,39 @@ pub fn add(doc: &mut Document, parts: &[Part]) -> Vec<i32> {
     let y = doc.material.h + 2.0;
     for p in parts {
         for k in 0..p.qty {
-            // the part and its label are one group: they select, move and nest together
-            let group = doc.new_group_id();
-            let rect = doc.add(make_rect(x, y, x + p.length, y + p.width), Some(cut));
-            doc.find_mut(rect).unwrap().group = group;
-            ids.push(rect);
-            // the name, small and inside the part so it travels with it when nested
-            let height = (p.width * 0.18).clamp(0.12, 0.75);
-            let text = if p.qty > 1 { format!("{} {}/{}", p.name, k + 1, p.qty) } else { p.name.clone() };
-            let t = TextItem { id: doc.next_text_id, text, height, ..Default::default() };
-            let (glyphs, _) = crate::text::build_text(&t, pt(x + p.length / 2.0, y + p.width / 2.0), None);
-            let fits = glyphs.iter().map(gcarve_core::geom::bounds).all(|b| b.x0 > x && b.x1 < x + p.length);
-            if !glyphs.is_empty() && fits {
-                doc.next_text_id += 1;
-                for g in glyphs {
-                    let id = doc.add(g, Some(labels));
-                    let s = doc.find_mut(id).unwrap();
-                    s.text = t.id;
-                    s.group = group;
-                    ids.push(id);
-                }
-                doc.texts.push(t);
-            }
+            ids.extend(add_part(doc, label(p, k), x, y, p.length, p.width, (cut, labels)));
             x += p.length + 1.0;
         }
+    }
+    ids
+}
+
+/// the name on copy `k` of a part ("Side 1/2")
+pub fn label(p: &Part, k: usize) -> String {
+    if p.qty > 1 { format!("{} {}/{}", p.name, k + 1, p.qty) } else { p.name.clone() }
+}
+
+/// One part: a `w` × `h` rectangle at x, y on the active sheet with its name inside (turned when the part stands
+/// up; left off when it doesn't fit), part and label one group so they select, move and nest together. `layers` =
+/// (parts, labels). Returns the new shape ids.
+pub fn add_part(doc: &mut Document, text: String, x: f64, y: f64, w: f64, h: f64, layers: (i32, i32)) -> Vec<i32> {
+    let group = doc.new_group_id();
+    let rect = doc.add(make_rect(x, y, x + w, y + h), Some(layers.0));
+    doc.find_mut(rect).unwrap().group = group;
+    let mut ids = vec![rect];
+    let t = TextItem { id: doc.next_text_id, text, height: (w.min(h) * 0.18).clamp(0.12, 0.75), angle: if h > w { 90.0 } else { 0.0 }, ..Default::default() };
+    let (glyphs, _) = crate::text::build_text(&t, pt(x + w / 2.0, y + h / 2.0), None);
+    let fits = glyphs.iter().map(gcarve_core::geom::bounds).all(|b| b.x0 > x && b.x1 < x + w && b.y0 > y && b.y1 < y + h);
+    if !glyphs.is_empty() && fits {
+        doc.next_text_id += 1;
+        for g in glyphs {
+            let id = doc.add(g, Some(layers.1));
+            let s = doc.find_mut(id).unwrap();
+            s.text = t.id;
+            s.group = group;
+            ids.push(id);
+        }
+        doc.texts.push(t);
     }
     ids
 }

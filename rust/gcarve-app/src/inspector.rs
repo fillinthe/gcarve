@@ -392,12 +392,80 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         Locked(usize),
         KeepOut(usize),
         ClampHeight(usize, f64),
+        Move(usize, usize),
+        Duplicate(usize),
+        Merge(usize, usize),
+        Delete(usize, bool),
+        Solo(usize),
+        LockOthers(usize, bool),
+        MoveSel(usize),
+    }
+    /// The row being dragged to another place in the list.
+    #[derive(Clone, Copy)]
+    struct LayerDrag(usize);
+    // right-click a row (or its name): everything a layer can do
+    fn menu(ui: &mut egui::Ui, sh: &mut Shell, acts: &mut Vec<Act>, layers: &[gcarve_core::document::Layer], i: usize, has_sel: bool, name_field: egui::Id) {
+        use crate::widgets::{menu_check, menu_item, menu_separator, submenu};
+        let (l, n) = (&layers[i], layers.len());
+        let mut item = |ui: &mut egui::Ui, on: bool, text: &str, act: Act| {
+            if ui.add_enabled_ui(on, |ui| menu_item(ui, text, "")).inner.clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
+        if menu_item(ui, i18n::t("Rename"), "").clicked() {
+            ui.memory_mut(|m| m.request_focus(name_field));
+            ui.close();
+        }
+        item(ui, true, i18n::t("Duplicate Layer"), Act::Duplicate(i));
+        item(ui, true, i18n::t("Select Its Vectors"), Act::Select(i));
+        item(ui, has_sel, i18n::t("Move the Selection to This Layer"), Act::MoveSel(i));
+        menu_separator(ui);
+        item(ui, i > 0, i18n::t("Move Up"), Act::Move(i, i.saturating_sub(1)));
+        item(ui, i + 1 < n, i18n::t("Move Down"), Act::Move(i, i + 1));
+        item(ui, i > 0, i18n::t("Move to Top"), Act::Move(i, 0));
+        item(ui, i + 1 < n, i18n::t("Move to Bottom"), Act::Move(i, n - 1));
+        menu_separator(ui);
+        item(ui, true, if l.visible { i18n::t("Hide") } else { i18n::t("Show") }, Act::Visible(i));
+        let only = layers.iter().enumerate().all(|(j, x)| x.visible == (j == i));
+        item(ui, n > 1, if only { i18n::t("Show All Layers") } else { i18n::t("Show Only This Layer") }, Act::Solo(i));
+        item(ui, true, if l.locked { i18n::t("Unlock") } else { i18n::t("Lock") }, Act::Locked(i));
+        let others_locked = n > 1 && layers.iter().enumerate().all(|(j, x)| j == i || x.locked);
+        item(ui, n > 1, if others_locked { i18n::t("Unlock the Other Layers") } else { i18n::t("Lock the Other Layers") }, Act::LockOthers(i, !others_locked));
+        menu_separator(ui);
+        let mut ko = l.keep_out;
+        if menu_check(ui, i18n::t("Keep out (clamps, screws)"), "", &mut ko).on_hover_text(i18n::t("Shapes on this layer mark hold-downs: export warns when a toolpath comes down near one")).clicked() {
+            acts.push(Act::KeepOut(i));
+            ui.close();
+        }
+        submenu(ui, i18n::t("Toolpath for the whole layer"), |ui| {
+            for (k, kind) in KIND_TYPES.iter().enumerate() {
+                if *kind != OpType::Relief && menu_item(ui, i18n::t(shell::KINDS[k].0), "").clicked() {
+                    sh.push(format!("layerop:{i}:{k}"));
+                    ui.close();
+                }
+            }
+        });
+        menu_separator(ui);
+        let mut item = |ui: &mut egui::Ui, on: bool, text: &str, tip: &str, act: Act| {
+            if ui.add_enabled_ui(on, |ui| menu_item(ui, text, "").on_hover_text(tip)).inner.clicked() {
+                acts.push(act);
+                ui.close();
+            }
+        };
+        item(ui, i > 0, i18n::t("Merge into the Layer Above"), i18n::t("Its vectors and whole-layer toolpaths join the layer above, then this layer goes"), Act::Merge(i, i.saturating_sub(1)));
+        item(ui, n > 1, i18n::t("Delete Layer, Keep Its Vectors"), i18n::t("The vectors go to the first layer; toolpaths keep cutting them"), Act::Delete(i, false));
+        item(ui, n > 1, i18n::t("Delete Layer and Its Vectors"), i18n::t("Everything on this layer, on every sheet, goes with it"), Act::Delete(i, true));
     }
     let mut acts = Vec::new();
     let w = ui.available_width();
+    let has_sel = canvas.selection_count() > 0;
+    let mut rows = Vec::new();
     ui.spacing_mut().item_spacing.y = 0.0;
     for (i, l) in canvas.doc.layers.iter().enumerate() {
-        let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 28.0), egui::Sense::click());
+        let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 28.0), egui::Sense::click_and_drag());
+        rows.push(rect);
+        resp.dnd_set_drag_payload(LayerDrag(i));
         let on = active == i as i32;
         let fill = if on { theme::accent() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
         ui.painter().rect_filled(rect, 4.0, fill);
@@ -408,6 +476,15 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         }
         let mut row = ui.new_child(egui::UiBuilder::new().max_rect(rect.shrink2(egui::vec2(6.0, 2.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
         row.spacing_mut().item_spacing.x = 4.0;
+        // grip: drag it (or any free part of the row) up or down to reorder
+        let (grip, gresp) = row.allocate_exact_size(egui::vec2(8.0, 16.0), egui::Sense::drag());
+        let gresp = gresp.on_hover_cursor(egui::CursorIcon::Grab).tip(i18n::t("Drag to reorder · right-click the layer for more"));
+        gresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Reorder layer"));
+        gresp.dnd_set_drag_payload(LayerDrag(i));
+        let dots = if on { theme::ON_ACCENT } else { theme::text().gamma_multiply(0.45) };
+        for k in 0..6 {
+            row.painter().circle_filled(grip.center() + egui::vec2((k % 2) as f32 * 4.0 - 2.0, (k / 2) as f32 * 4.0 - 4.0), 1.0, dots);
+        }
         // colour swatch = picker; ponytail: the press that starts a pick records the undo step, drags inside the
         // picker recolour live without more steps
         let mut col = hex(&l.color);
@@ -418,10 +495,12 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         // name: edited in a buffer, renamed (one undo step) when the field loses focus
         let id = row.id().with(("layer-name", i));
         let mut name = row.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| l.name.clone());
-        let r = row.add(egui::TextEdit::singleline(&mut name).id(id.with("edit")).frame(egui::Frame::NONE).font(theme::font(12.0)).desired_width(w - 190.0).text_color(if on { Color32::WHITE } else { theme::text() }));
+        let r = row.add(egui::TextEdit::singleline(&mut name).id(id.with("edit")).frame(egui::Frame::NONE).font(theme::font(12.0)).desired_width(w - 202.0).text_color(if on { Color32::WHITE } else { theme::text() }));
         if r.gained_focus() {
             acts.push(Act::Active(i));
         }
+        resp.context_menu(|ui| menu(ui, sh, &mut acts, &canvas.doc.layers, i, has_sel, id.with("edit")));
+        r.context_menu(|ui| menu(ui, sh, &mut acts, &canvas.doc.layers, i, has_sel, id.with("edit")));
         if r.has_focus() {
             row.data_mut(|d| d.insert_temp(id, name));
         } else {
@@ -480,6 +559,18 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
             row.label(RichText::new(counts[i].to_string()).size(11.0).color(theme::text().gamma_multiply(0.5)));
         });
     }
+    // a row on its way: a line shows where it lands, letting go puts it there
+    if let (Some(from), Some(pos)) = (egui::DragAndDrop::payload::<LayerDrag>(ui.ctx()).map(|p| p.0), ui.ctx().pointer_interact_pos()) {
+        let slot = rows.iter().filter(|r| r.center().y < pos.y).count();
+        let y = if slot < rows.len() { rows[slot].top() } else { rows.last().map_or(0.0, |r| r.bottom()) };
+        if slot != from && slot != from + 1 {
+            ui.painter().hline(rows[0].x_range(), y, egui::Stroke::new(2.0, theme::accent()));
+            if ui.input(|i| i.pointer.any_released()) {
+                acts.push(Act::Move(from, if slot > from { slot - 1 } else { slot }));
+            }
+        }
+        ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+    }
     ui.spacing_mut().item_spacing.y = 8.0;
     if canvas.selection_count() > 0 && canvas.doc.layers.len() > 1 {
         ui.add_space(6.0);
@@ -488,9 +579,20 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         }
     }
     for a in acts {
+        if matches!(a, Act::Move(..) | Act::Duplicate(_) | Act::Merge(..) | Act::Delete(..)) {
+            sh.tp_layer = -1; // ponytail: the toolpath list's layer filter holds a row number, so it resets
+        }
         match a {
             Act::Active(i) => canvas.doc.active_layer = i as i32,
             Act::Select(i) => canvas.select_layer_shapes(i as i32),
+            Act::Move(a, b) => canvas.move_layer(a as i32, b as i32),
+            Act::Duplicate(i) => canvas.duplicate_layer(i as i32),
+            Act::Merge(a, b) => canvas.merge_layer(a as i32, b as i32),
+            Act::Delete(i, true) => canvas.remove_layer_with_vectors(i as i32),
+            Act::Delete(i, false) => canvas.remove_layer(i as i32),
+            Act::Solo(i) => canvas.solo_layer(i as i32),
+            Act::LockOthers(i, on) => canvas.lock_other_layers(i as i32, on),
+            Act::MoveSel(i) => canvas.move_selection_to_layer(i as i32),
             Act::Rename(i, n) => canvas.rename_layer(i, &n),
             Act::Color(i, c, undo) => canvas.set_layer_color(i, &c, undo),
             Act::Visible(i) => {

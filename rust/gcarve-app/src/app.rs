@@ -1118,6 +1118,7 @@ impl App {
             ("sign", _) => self.cam.sign = Some(dialogs::sign::SignDialog::new(&self.canvas.doc)),
             ("tray", _) => self.cam.tray = Some(dialogs::tray::TrayDialog::new(&self.canvas.doc)),
             ("doors", _) => self.cam.doors = Some(dialogs::doors::DoorDialog::new(&self.canvas.doc)),
+            ("cutplan", _) => self.cam.cutplan = Some(dialogs::cutplan::CutPlanDialog::new(&self.canvas.doc)),
             ("cabinet", _) => self.cam.cabinet = Some(dialogs::cabinet::CabinetDialog::new(&self.canvas.doc)),
             ("clock", _) => self.cam.clock = Some(dialogs::clock::ClockDialog::new(&self.canvas.doc)),
             ("spoilboard", _) => self.cam.spoil = Some(dialogs::spoilboard::SpoilDialog::new(&self.canvas.doc)),
@@ -2383,6 +2384,13 @@ impl App {
             self.open_target();
             self.message = dialogs::cabinet::build(&mut self.canvas, &spec);
             self.name = i18n::t("Cabinet").to_string();
+            self.gen_rev = self.canvas.rev.wrapping_sub(1);
+            self.shell.push("zoom:board");
+        }
+        if let Some(spec) = self.cam.new_cutplan.take() {
+            self.open_target();
+            self.message = dialogs::cutplan::build(&mut self.canvas, &spec);
+            self.name = i18n::t("Cut plan").to_string();
             self.gen_rev = self.canvas.rev.wrapping_sub(1);
             self.shell.push("zoom:board");
         }

@@ -2,6 +2,16 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.43 (2026-12-03)
+
+New
+- Layers can be put in order: drag a layer by the dots on its left. Right-click a layer for more: rename, duplicate, select its vectors, move the selection to it, move up / down / to top / to bottom, show only this layer, lock the other layers, merge into the layer above, delete keeping or with its vectors.
+- Cut Plan: File › New from a Wizard › New Cut Plan… takes a parts list (name, length, width, how many) and the sheet sizes you have or can buy, with prices if you like. It lays the parts out over the cheapest mix of sheets, using what you have first, and shows what to buy, the cost and the waste. The space between parts and the border at the sheet edge are kept exactly; "Keep the grain" runs every part's length along its sheet's long side. OK opens a project with one sheet per board, the parts named, and a cut-out toolpath with tabs.
+- Shapeoko machines list gSender as a controller next to Carbide Motion (same G-code style).
+
+Fixes
+- A toolpath set to cut a whole layer keeps its vectors when that layer is deleted. It used to jump to another layer.
+
 ## 0.1.42 (2026-12-02)
 
 New

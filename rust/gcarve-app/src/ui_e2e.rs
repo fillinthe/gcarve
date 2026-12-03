@@ -552,7 +552,7 @@ fn toolpaths_then_export(h: &mut H, kinds: &[&str], what: &str, bad: &mut Vec<St
 fn the_tasks_the_app_offers_end_in_clean_g_code() {
     let mut bad = Vec::new();
     // new-project wizards: OK must give a whole job
-    for id in ["sign", "clock", "spoilboard", "doors", "cabinet", "tray"] {
+    for id in ["sign", "clock", "spoilboard", "doors", "cutplan", "cabinet", "tray"] {
         let mut h = harness(false);
         if !command_ok(&mut h, id) {
             bad.push(format!("{id}: no OK button"));
@@ -702,4 +702,54 @@ fn a_quit_asked_for_during_a_save_waits_for_the_save() {
         h.run_steps(1);
     }
     assert!(!h.state().test_quit_waiting(), "and goes on once it has landed");
+}
+
+/// inbox #236: layers are put in order by dragging, and a right-click on one offers the rest
+#[test]
+fn a_layer_is_dragged_to_a_new_place_and_right_click_moves_it_back() {
+    let mut h = harness(true);
+    if h.ctx.content_rect().width() < 760.0 {
+        h.state_mut().test_push("panels");
+        h.run_steps(4);
+    }
+    let tab = nodes(&h).into_iter().find(|n| n.label == "Layers").expect("the Layers tab");
+    assert!(click(&mut h, &tab.id));
+    h.run_steps(4);
+    let names = |h: &mut H| h.state_mut().test_doc().layers.iter().map(|l| l.name.clone()).collect::<Vec<_>>();
+    let was = names(&mut h);
+    assert!(was.len() >= 3, "the showcase has layers: {was:?}");
+    let grips: Vec<egui::Rect> = h.root().query_all(by()).filter(|n| n.accesskit_node().label().as_deref() == Some("Reorder layer")).map(|n| n.rect()).collect();
+    assert_eq!(grips.len(), was.len(), "a grip per layer");
+    // the first layer's grip, pressed, dragged below the last row, let go
+    let (from, to) = (grips[0].center(), grips[grips.len() - 1].center() + egui::vec2(0.0, 12.0));
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    for k in 1..=4 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (k as f32 / 4.0)));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(4);
+    let mut want = was.clone();
+    let first = want.remove(0);
+    want.push(first);
+    assert_eq!(names(&mut h), want, "the dragged layer is last now");
+    // right-click it where it landed › Move to Top
+    let row = grips[grips.len() - 1].center() + egui::vec2(0.0, -12.0);
+    h.event(egui::Event::PointerMoved(row));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: row, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    for item in ["Rename", "Duplicate Layer", "Move Up", "Show Only This Layer", "Lock the Other Layers", "Merge into the Layer Above", "Delete Layer and Its Vectors"] {
+        assert!(nodes(&h).iter().any(|n| n.label == item), "the layer menu offers {item:?}");
+    }
+    let top = nodes(&h).into_iter().find(|n| n.label == "Move to Top").expect("Move to Top");
+    assert!(click(&mut h, &top.id));
+    h.run_steps(4);
+    assert_eq!(names(&mut h), was, "and it is back on top");
+    h.state_mut().test_push("undo");
+    h.run_steps(3);
+    assert_eq!(names(&mut h), want, "one Undo takes the menu move back");
 }
