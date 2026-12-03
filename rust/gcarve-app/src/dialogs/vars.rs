@@ -59,9 +59,9 @@ impl VarsDialog {
                             uses.extend(variable_usage(doc, "board-t"));
                         }
                         name_cell(ui, name, &uses, true);
-                        ui.label(RichText::new("=").color(theme::TEXT_DIM));
-                        ui.label(RichText::new(units::fmt(doc, v)).italics().color(theme::TEXT_DIM)).tip(i18n::tf("Built in ({desc}): follows the Board setup.", &[("desc", &desc)]));
-                        ui.label(RichText::new(units::fmt(doc, v)).size(12.0).color(theme::TEXT_DIM));
+                        ui.label(RichText::new("=").color(theme::text_dim()));
+                        ui.label(RichText::new(units::fmt(doc, v)).italics().color(theme::text_dim())).tip(i18n::tf("Built in ({desc}): follows the Board setup.", &[("desc", &desc)]));
+                        ui.label(RichText::new(units::fmt(doc, v)).size(12.0).color(theme::text_dim()));
                         ui.label("");
                         ui.end_row();
                     }
@@ -69,7 +69,7 @@ impl VarsDialog {
                         let uses = variable_usage(doc, &var.name);
                         let used = !uses.is_empty();
                         let r = doc.eval_dim(&var.expr);
-                        let name_col = if used { theme::ACCENT } else { theme::TEXT };
+                        let name_col = if used { theme::accent() } else { theme::text() };
                         ui.horizontal(|ui| {
                             if let Some(n) = field(ui, &mut self.bufs, egui::Id::new(("var-name", i)), &var.name, 120.0, name_col, "", None) {
                                 let from = var.name.clone();
@@ -77,8 +77,8 @@ impl VarsDialog {
                             }
                             badge(ui, &uses);
                         });
-                        ui.label(RichText::new("=").color(theme::TEXT_DIM));
-                        let col = if r.is_err() { theme::ORANGE } else if gcarve_core::expr::identifiers(&var.expr).is_empty() { theme::TEXT } else { theme::ACCENT };
+                        ui.label(RichText::new("=").color(theme::text_dim()));
+                        let col = if r.is_err() { theme::orange() } else if gcarve_core::expr::identifiers(&var.expr).is_empty() { theme::text() } else { theme::accent() };
                         let resp = ui.horizontal(|ui| field(ui, &mut self.bufs, egui::Id::new(("var-expr", i)), &var.expr, 200.0, col, "", Some(&c.doc))).inner;
                         if let Some(e) = resp {
                             let n = var.name.clone();
@@ -86,8 +86,8 @@ impl VarsDialog {
                         }
                         match &r {
                             // plain numbers (counts, ratios) show without a unit
-                            Ok((v, len)) => ui.label(RichText::new(if *len { units::fmt(doc, *v) } else { format!("{}", (v * 1e4).round() / 1e4) }).size(12.0).color(theme::TEXT_DIM)),
-                            Err(e) => ui.label(RichText::new("?").color(theme::ORANGE)).tip(e),
+                            Ok((v, len)) => ui.label(RichText::new(if *len { units::fmt(doc, *v) } else { format!("{}", (v * 1e4).round() / 1e4) }).size(12.0).color(theme::text_dim())),
+                            Err(e) => ui.label(RichText::new("?").color(theme::orange())).tip(e),
                         };
                         if crate::icons::IconButton::new("dismiss").size(12.0).padding(3.0).tip(i18n::t("Remove variable")).show(ui).clicked() {
                             let n = var.name.clone();
@@ -110,7 +110,7 @@ impl VarsDialog {
             egui::Grid::new("cons").num_columns(5).spacing([6.0, 4.0]).show(ui, |ui| {
                 for (i, k) in doc.constraints.iter().enumerate() {
                     let selected = c.sel.contains(&k.anchor) || c.sel.contains(&k.target);
-                    if ui.add(egui::Label::new(RichText::new(format!("{} → {}", k.target, k.anchor)).color(if selected { theme::ACCENT } else { theme::TEXT })).sense(egui::Sense::click())).tip(i18n::t("target → anchor. Click to select both shapes.")).clicked() {
+                    if ui.add(egui::Label::new(RichText::new(format!("{} → {}", k.target, k.anchor)).color(if selected { theme::accent() } else { theme::text() })).sense(egui::Sense::click())).tip(i18n::t("target → anchor. Click to select both shapes.")).clicked() {
                         act = Some(Box::new(move |c: &mut Canvas| c.select_constraint_shapes(i)));
                     }
                     let mut kind = k.kind.clone();
@@ -125,11 +125,11 @@ impl VarsDialog {
                         act = Some(Box::new(move |c: &mut Canvas| c.update_constraint(i, &kind, &e)));
                     }
                     let r = if k.expr.is_empty() { Ok(0.0) } else { doc.eval(&k.expr) };
-                    let col = if r.is_err() { theme::ORANGE } else if gcarve_core::expr::identifiers(&k.expr).is_empty() { theme::TEXT } else { theme::ACCENT };
+                    let col = if r.is_err() { theme::orange() } else if gcarve_core::expr::identifiers(&k.expr).is_empty() { theme::text() } else { theme::accent() };
                     if let Some(e) = field(ui, &mut self.bufs, egui::Id::new(("con-expr", i)), &k.expr, 120.0, col, "0", Some(&c.doc)) {
                         act = Some(Box::new(move |c: &mut Canvas| c.update_constraint(i, "", &e)));
                     }
-                    ui.label(RichText::new(units::fmt(doc, r.unwrap_or(0.0))).size(12.0).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(units::fmt(doc, r.unwrap_or(0.0))).size(12.0).color(theme::text_dim()));
                     if crate::icons::IconButton::new("dismiss").size(12.0).padding(3.0).tip(i18n::t("Remove constraint")).show(ui).clicked() {
                         act = Some(Box::new(move |c: &mut Canvas| c.remove_constraint(i)));
                     }
@@ -147,7 +147,7 @@ impl VarsDialog {
 
 fn name_cell(ui: &mut egui::Ui, name: &str, uses: &[String], builtin: bool) {
     ui.horizontal(|ui| {
-        let col = if !uses.is_empty() { theme::ACCENT } else { theme::TEXT };
+        let col = if !uses.is_empty() { theme::accent() } else { theme::text() };
         let mut t = RichText::new(name).color(col);
         if !uses.is_empty() {
             t = t.family(crate::widgets::bold_family());
@@ -168,7 +168,7 @@ fn badge(ui: &mut egui::Ui, uses: &[String]) {
     let text = format!("×{}", uses.len());
     let g = ui.painter().layout_no_wrap(text, theme::font(11.0), egui::Color32::WHITE);
     let (r, resp) = ui.allocate_exact_size(egui::vec2(g.size().x + 10.0, 18.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 9.0, theme::ACCENT);
+    ui.painter().rect_filled(r, 9.0, theme::accent());
     ui.painter().galley(r.center() - g.size() / 2.0, g, egui::Color32::WHITE);
     resp.tip(crate::i18n::tf("Used by:\n{list}", &[("list", &uses.join("\n"))]));
 }

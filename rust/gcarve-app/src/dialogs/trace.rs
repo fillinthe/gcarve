@@ -146,7 +146,7 @@ impl TraceDialog {
             let [ax0, ay0, ax1, ay1] = dragged.filter(|_| self.drag_from.is_some()).unwrap_or(self.area());
             let area = egui::Rect::from_min_max(r.left_top() + egui::vec2(ax0 as f32 * k, ay0 as f32 * k), r.left_top() + egui::vec2(ax1 as f32 * k, ay1 as f32 * k));
             if self.crop.is_some() || self.drag_from.is_some() {
-                p.rect_stroke(area, 0.0, Stroke::new(1.5, crate::theme::ACCENT), egui::StrokeKind::Middle);
+                p.rect_stroke(area, 0.0, Stroke::new(1.5, crate::theme::accent()), egui::StrokeKind::Middle);
             }
             let [x0, _, x1, y1] = self.area();
             let s = (x1 - x0) as f64 * k as f64 / self.opts.width_in; // screen px per inch
@@ -161,7 +161,7 @@ impl TraceDialog {
             ui.horizontal(|ui| {
                 let [x0, y0, x1, y1] = self.area();
                 let part = if self.crop.is_some() { format!(" · tracing a {} × {} px part", x1 - x0, y1 - y0) } else { i18n::t(" · drag a box on the picture to trace only part of it").into() };
-                ui.label(RichText::new(format!("{} outline(s), {} nodes · {} × {} px{part}", self.preview.len(), nodes, self.w, self.h)).small().color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(format!("{} outline(s), {} nodes · {} × {} px{part}", self.preview.len(), nodes, self.w, self.h)).small().color(crate::theme::text_dim()));
                 if self.crop.is_some() && ui.small_button(i18n::t("Whole picture")).clicked() {
                     self.crop = None;
                     changed = true;

@@ -40,7 +40,7 @@ impl TemplatesDialog {
             });
             if !self.summary.is_empty() {
                 let text = RichText::new(&self.summary).size(12.0);
-                ui.label(if self.failed { text.color(crate::theme::DANGER) } else { text.monospace() });
+                ui.label(if self.failed { text.color(crate::theme::danger()) } else { text.monospace() });
             }
             crate::theme::hline(ui);
             if host.templates.items.is_empty() {
@@ -67,7 +67,7 @@ impl TemplatesDialog {
                                 }
                                 let n = e.t.ops.len();
                                 let desc = if e.t.description.is_empty() { String::new() } else { format!("  ·  {}", e.t.description) };
-                                ui.label(RichText::new(format!("{n} toolpath{}{desc}", if n == 1 { "" } else { "s" })).small().color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(format!("{n} toolpath{}{desc}", if n == 1 { "" } else { "s" })).small().color(crate::theme::text_dim()));
                             });
                             if ui.button(i18n::t("Apply")).clicked() {
                                 apply = Some(i);

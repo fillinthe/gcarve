@@ -220,7 +220,7 @@ impl Player {
             maxd = maxd.max(d);
         }
         let est = time_text(self.pos, self.total);
-        self.info = format!("{} path(s) at {:.3} in/cell · deepest cut {:.3} in · {:.1}% of the board touched · est. {}", self.tools.len(), self.hf.res, maxd, 100.0 * cut as f64 / self.hf.depth.len().max(1) as f64, est.rsplit(" / ").next().unwrap_or(""));
+        self.info = format!("{} toolpath(s) · deepest cut {:.3} in · {:.1}% of the board cut · est. {}", self.tools.len(), maxd, 100.0 * cut as f64 / self.hf.depth.len().max(1) as f64, est.rsplit(" / ").next().unwrap_or(""));
         if maxd as f64 > self.material.t + 1e-6 {
             self.info += &format!("  ⚠ cuts {:.3} in below the board", maxd as f64 - self.material.t);
         }

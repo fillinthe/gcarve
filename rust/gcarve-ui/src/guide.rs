@@ -47,14 +47,14 @@ impl Guide {
                             run = Some(cmd);
                         }
                         ui.with_layout(egui::Layout::top_down(egui::Align::Min), |ui| {
-                            ui.add(egui::Label::new(RichText::new(q).font(widgets::bold(theme::FONT_SIZE)).color(egui::Color32::WHITE)).wrap());
+                            ui.add(egui::Label::new(RichText::new(q).font(widgets::bold(theme::FONT_SIZE)).color(theme::text_strong())).wrap());
                         });
                     });
-                    ui.add(egui::Label::new(RichText::new(theme::keys(a)).color(theme::TEXT.gamma_multiply(0.8))).wrap());
+                    ui.add(egui::Label::new(RichText::new(theme::keys(a)).color(theme::text().gamma_multiply(0.8))).wrap());
                 }
                 if !any {
                     ui.add_space(8.0);
-                    ui.label(RichText::new(crate::i18n::t("Nothing matches. Try one word.")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(crate::i18n::t("Nothing matches. Try one word.")).color(theme::text_dim()));
                 }
             });
         });

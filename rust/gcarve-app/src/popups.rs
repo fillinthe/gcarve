@@ -161,7 +161,7 @@ impl Canvas {
                         ui.add(W::SpinBox::new(&mut self.star_ratio, 0.05..=0.95).step(0.05).decimals(2));
                     });
                 }
-                ui.label(RichText::new(i18n::t("Math, units (1in + 5mm) and variables work here.")).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.5)));
+                ui.label(RichText::new(i18n::t("Math, units (1in + 5mm) and variables work here.")).size(11.0).color(crate::theme::text().gamma_multiply(0.5)));
                 let hit = W::button_row(ui, &[(i18n::t("Cancel"), false), (i18n::t("Add"), true)], 0.0);
                 ok = hit == Some(1) || ui.input(|i| i.key_pressed(egui::Key::Enter));
                 done = hit == Some(0) || ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -204,7 +204,7 @@ impl Canvas {
                     ui.add_enabled_ui(p.has_next, |ui| units::num_field(ui, "len", &mut p.len, &self.doc, true, 110.0));
                     ui.end_row();
                 });
-                ui.label(RichText::new(i18n::t("Type a variable to keep it linked.")).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.5)));
+                ui.label(RichText::new(i18n::t("Type a variable to keep it linked.")).size(11.0).color(crate::theme::text().gamma_multiply(0.5)));
                 let hit = W::button_row(ui, &[(i18n::t("Cancel"), false), (i18n::t("Apply"), true)], 0.0);
                 ok = hit == Some(1) || ui.input(|i| i.key_pressed(egui::Key::Enter));
                 done = hit == Some(0) || ui.input(|i| i.key_pressed(egui::Key::Escape));
@@ -280,7 +280,7 @@ impl Canvas {
                 } else {
                     i18n::t("Both ends are corners of one shape: setting the length moves the second corner only. Click sides instead to move a whole side.")
                 };
-                ui.add(egui::Label::new(RichText::new(note).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap());
+                ui.add(egui::Label::new(RichText::new(note).size(11.0).color(crate::theme::text().gamma_multiply(0.6))).wrap());
                 ui.horizontal(|ui| {
                     if ui.add(W::Button::new(i18n::t("Delete"))).clicked() {
                         self.remove_dimension(p.index);
@@ -669,7 +669,7 @@ impl Dialogs {
                         ui.end_row();
                     }
                 });
-                ui.label(egui::RichText::new(i18n::t("Two rows of holes along each selected cabinet side (system 32: 5 mm holes 32 mm apart, 37 mm in). They are added as circles on the \"Shelf pins\" layer: drill them with a Drill toolpath on that layer.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Two rows of holes along each selected cabinet side (system 32: 5 mm holes 32 mm apart, 37 mm in). They are added as circles on the \"Shelf pins\" layer: drill them with a Drill toolpath on that layer.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -700,7 +700,7 @@ impl Dialogs {
                         ui.end_row();
                     }
                 });
-                ui.label(egui::RichText::new(i18n::t("Lines on the unrolled blank: a spiral (barley twist, rope) or flutes along it, evenly round. A negative pitch twists the other way. Put a Flute or V-Carve toolpath on them.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Lines on the unrolled blank: a spiral (barley twist, rope) or flutes along it, evenly round. A negative pitch twists the other way. Put a Flute or V-Carve toolpath on them.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -731,7 +731,7 @@ impl Dialogs {
                     units::num_field(ui, "qr-size", &mut size, &canvas.doc, true, 110.0);
                 });
                 W::checkbox(ui, &mut invert, i18n::t("Light squares instead (pocket them: the dark squares stand up)"));
-                ui.label(egui::RichText::new(i18n::t("A scannable code centered on the board. Carve it about 3 in or bigger in a light wood, fill the pockets with dark paint, and leave a plain border four squares wide. Test it with your phone in Simulate.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("A scannable code centered on the board. Carve it about 3 in or bigger in a light wood, fill the pockets with dark paint, and leave a plain border four squares wide. Test it with your phone in Simulate.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -766,7 +766,7 @@ impl Dialogs {
                     }
                 });
                 let say = if flat { i18n::t("The selected shapes' corners are rounded to a 1/8 in end mill, pocketed here; the plug goes on a new sheet, mirrored and a fit gap smaller, cut 1/16 in deeper than the pocket. 0.005 in is a snug fit.") } else { i18n::t("The selected shapes are V-carved here to a flat floor; the plug goes on a new sheet, mirrored, carved from the glue gap down so it wedges in tight. A 1/4 in end mill clears the floors.") };
-                ui.label(egui::RichText::new(say).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(say).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -801,7 +801,7 @@ impl Dialogs {
                     });
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(i18n::t("Every island inside the selected shapes (the middle of an O, A or R) gets a bridge through its center, so it stays joined to the plate when the letters are cut out.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Every island inside the selected shapes (the middle of an O, A or R) gets a bridge through its center, so it stays joined to the plate when the letters are cut out.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -833,10 +833,10 @@ impl Dialogs {
                 ui.add_space(6.0);
                 for (k, s) in list.iter_mut().enumerate() {
                     W::checkbox(ui, &mut s.on, i18n::tr(&s.name));
-                    ui.indent(("why", k), |ui| ui.label(egui::RichText::new(&s.why).small().color(crate::theme::TEXT_DIM)));
+                    ui.indent(("why", k), |ui| ui.label(egui::RichText::new(&s.why).small().color(crate::theme::text_dim())));
                 }
                 ui.add_space(4.0);
-                ui.label(egui::RichText::new(i18n::t("Bits come from your library (added when missing) with feeds for this board. Check depths against your board, then Simulate before cutting.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Bits come from your library (added when missing) with feeds for this board. Check depths against your board, then Simulate before cutting.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel_text(ui, i18n::t("Add these toolpaths"));
                 ok |= o;
                 keep &= !c;
@@ -868,7 +868,7 @@ impl Dialogs {
                     ui.add(W::SpinBox::new(&mut n, if test { 2..=12 } else { 1..=50 }));
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(if test { i18n::t("A comb of slots from tight to loose, each marked with its fit, with its toolpaths. Cut it, try an offcut of the same board in each slot, and use the fit that feels right for your slots.") } else { i18n::t("Slots as wide as the board plus the fit, to place where parts cross. In their Pocket or inside Profile, set Inside corners to Dogbone.") }).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(if test { i18n::t("A comb of slots from tight to loose, each marked with its fit, with its toolpaths. Cut it, try an offcut of the same board in each slot, and use the fit that feels right for your slots.") } else { i18n::t("Slots as wide as the board plus the fit, to place where parts cross. In their Pocket or inside Profile, set Inside corners to Dogbone.") }).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -909,7 +909,7 @@ impl Dialogs {
                     });
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(i18n::t("Fills the selection's box (or the board, 1 in in from the edges) with staggered slots so the wood bends. Closer rows and shorter wood between slots bend tighter.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Fills the selection's box (or the board, 1 in in from the edges) with staggered slots so the wood bends. Closer rows and shorter wood between slots bend tighter.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -945,7 +945,7 @@ impl Dialogs {
                     }
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(i18n::t("Interlocking pieces centered on the board, on the \"Puzzle\" layer. Cut them with a Profile on the line; a thin board (1/4 in) and a 1/16 in bit work well.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Interlocking pieces centered on the board, on the \"Puzzle\" layer. Cut them with a Profile on the line; a thin board (1/4 in) and a 1/16 in bit work well.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -1009,7 +1009,7 @@ impl Dialogs {
                     let other = if inside { i18n::t("Outside") } else { i18n::t("Inside") };
                     ui.add(egui::Label::new(format!("{other}: {} × {} × {} {doc_unit}", units::text(&canvas.doc, ow), units::text(&canvas.doc, od), units::text(&canvas.doc, oh))).wrap());
                 }
-                ui.label(egui::RichText::new(i18n::t("Six panels (five without a lid) with finger joints, laid flat on the \"Box\" layer. Measure the board: the thickness sets the finger depth. Cut them with a Profile outside, through the board.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Six panels (five without a lid) with finger joints, laid flat on the \"Box\" layer. Measure the board: the thickness sets the finger depth. Cut them with a Profile outside, through the board.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -1035,7 +1035,7 @@ impl Dialogs {
             let (mut keep, mut ok) = (true, false);
             W::Dialog::new(i18n::t("Plate Production")).show(ctx, |ui| {
                 ui.set_max_width(ui.available_width().min(460.0));
-                ui.label(egui::RichText::new("Select the master plate (its outline, text, anything). In its text, {1} is a row's first field, {2} the second, or use a heading like {name}. One plate is made per line below, beside and then below the master.").small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new("Select the master plate (its outline, text, anything). In its text, {1} is a row's first field, {2} the second, or use a heading like {name}. One plate is made per line below, beside and then below the master.").small().color(crate::theme::text_dim()));
                 ui.add(egui::TextEdit::multiline(&mut list).desired_width(ui.available_width().min(440.0)).desired_rows(8).hint_text(i18n::t("Ann,101\nBo,102")));
                 W::checkbox(ui, &mut heads, i18n::t("First line is headings"));
                 ui.horizontal(|ui| {
@@ -1079,7 +1079,7 @@ impl Dialogs {
                     ui.add(egui::Slider::new(&mut self.texture_vary, 0.0..=1.0).fixed_decimals(2));
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(i18n::t("Fills the selected closed shapes with wavy lines (holes stay clear), added as one group. Cut them with a V-bit or ball nose: Profile on the line, or Flute.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Fills the selected closed shapes with wavy lines (holes stay clear), added as one group. Cut them with a V-bit or ball nose: Profile on the line, or Flute.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -1127,7 +1127,7 @@ impl Dialogs {
                     });
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(i18n::t("Size = the longest side. Leave a size blank for no limit. Only this sheet's unlocked vectors are picked.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(i18n::t("Size = the longest side. Leave a size blank for no limit. Only this sheet's unlocked vectors are picked.")).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -1179,7 +1179,7 @@ impl Dialogs {
                     }
                     ui.end_row();
                 });
-                ui.label(egui::RichText::new(if fillet { i18n::t("Rounds the sharp corners of closed vectors. A going-in corner rounded to your bit's radius is one the bit can cut exactly.") } else { i18n::t("Adds a small lobe at each corner the round bit can't reach, so square parts fit.") }).small().color(crate::theme::TEXT_DIM));
+                ui.label(egui::RichText::new(if fillet { i18n::t("Rounds the sharp corners of closed vectors. A going-in corner rounded to your bit's radius is one the bit can cut exactly.") } else { i18n::t("Adds a small lobe at each corner the round bit can't reach, so square parts fit.") }).small().color(crate::theme::text_dim()));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
                 keep &= !c;
@@ -1272,7 +1272,7 @@ impl Dialogs {
                     _ => i18n::t("Grouped vectors are copied as groups: every copy is one object."),
                 };
                 if !note.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(note).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap());
+                    ui.add(egui::Label::new(RichText::new(note).color(crate::theme::text().gamma_multiply(0.6))).wrap());
                 }
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o;
@@ -1306,7 +1306,7 @@ impl Dialogs {
                 ui.spacing_mut().item_spacing = egui::vec2(6.0, 10.0);
                 let n = canvas.sel.len();
                 let bold = |t: &str| RichText::new(t).font(W::bold(crate::theme::FONT_SIZE));
-                ui.label(RichText::new(format!("{n} selected")).color(crate::theme::TEXT.gamma_multiply(0.7)));
+                ui.label(RichText::new(format!("{n} selected")).color(crate::theme::text().gamma_multiply(0.7)));
                 ui.label(bold(i18n::t("Align to each other")));
                 egui::Grid::new("align-each").spacing([6.0, 6.0]).show(ui, |ui| {
                     for (i, (label, mode, icon)) in [(i18n::t("Left"), "left", "align-left"), (i18n::t("Center"), "centerH", "arrows-h"), (i18n::t("Right"), "right", "align-right"), (i18n::t("Top"), "top", "align-top"), (i18n::t("Middle"), "centerV", "arrows-v"), (i18n::t("Bottom"), "bottom", "align-bottom")].into_iter().enumerate() {
@@ -1353,7 +1353,7 @@ impl Dialogs {
                         }
                     }
                 });
-                ui.label(RichText::new(i18n::t("Gap may use variables (e.g. gap). Items keep their order; the first one stays put.")).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.5)));
+                ui.label(RichText::new(i18n::t("Gap may use variables (e.g. gap). Items keep their order; the first one stays put.")).size(11.0).color(crate::theme::text().gamma_multiply(0.5)));
             });
             self.align_open = open;
         }
@@ -1363,7 +1363,7 @@ impl Dialogs {
             let mut ok = false;
             W::Dialog::new(i18n::t("Nest on Board")).show(ctx, |ui| {
                 ui.set_max_width(400.0);
-                ui.add(egui::Label::new(RichText::new(i18n::t("True-shape nesting: parts are packed by their real outlines from the chosen corner, largest first, so curved and angled parts interlock. Shapes inside another selected shape (holes, inner cuts) move with it.")).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap());
+                ui.add(egui::Label::new(RichText::new(i18n::t("True-shape nesting: parts are packed by their real outlines from the chosen corner, largest first, so curved and angled parts interlock. Shapes inside another selected shape (holes, inner cuts) move with it.")).color(crate::theme::text().gamma_multiply(0.6))).wrap());
                 egui::Grid::new("nest").num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
                     ui.label(i18n::tf("Gap between parts ({doc_unit})", &[("doc_unit", &doc_unit)]));
                     units::num_field(ui, "gap", &mut f[0], &canvas.doc, true, 110.0);
@@ -1392,7 +1392,7 @@ impl Dialogs {
                 W::checkbox(ui, &mut self.nest_filler, i18n::t("Fill the rest with copies of the smallest part")).tip(i18n::t("Filler part: after the selection is placed, copies of its smallest part go wherever they still fit"));
                 W::checkbox(ui, &mut self.nest_mirror, i18n::t("Mirror parts for a better fit")).tip(i18n::t("Only for parts that can be cut either way round (no text, no one-sided edge profile)"));
                 W::checkbox(ui, &mut self.nest_overflow, i18n::t("Overflow onto more sheets")).tip(i18n::t("Parts that don't fit go to the next sheet (a new one is added with the same board)"));
-                ui.label(RichText::new(if self.nest_overflow { i18n::t("Parts that don't fit this sheet are nested on following sheets.") } else { i18n::t("One sheet; parts that don't fit are left where they are.") }).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.5)));
+                ui.label(RichText::new(if self.nest_overflow { i18n::t("Parts that don't fit this sheet are nested on following sheets.") } else { i18n::t("One sheet; parts that don't fit are left where they are.") }).size(11.0).color(crate::theme::text().gamma_multiply(0.5)));
                 let (o, c) = W::ok_cancel(ui);
                 ok |= o && !canvas.sel.is_empty();
                 keep &= !c;

@@ -57,25 +57,25 @@ pub struct ControlApp {
 }
 
 fn section(ui: &mut egui::Ui, t: &str) {
-    ui.label(RichText::new(t).size(11.0).family(crate::widgets::bold_family()).color(theme::TEXT_DIM));
+    ui.label(RichText::new(t).size(11.0).family(crate::widgets::bold_family()).color(theme::text_dim()));
 }
 fn dim(ui: &mut egui::Ui, t: impl Into<String>) -> egui::Response {
-    ui.label(RichText::new(t).color(theme::TEXT_DIM))
+    ui.label(RichText::new(t).color(theme::text_dim()))
 }
 fn small_wrap(ui: &mut egui::Ui, t: &str) {
-    ui.add(egui::Label::new(RichText::new(t).size(11.0).color(theme::TEXT_DIM)).wrap());
+    ui.add(egui::Label::new(RichText::new(t).size(11.0).color(theme::text_dim())).wrap());
 }
 fn state_color(s: &str) -> Color32 {
     if s == "Idle" {
         OK_GREEN
     } else if s.starts_with("Run") || s == "Jog" || s == "Home" {
-        theme::ACCENT
+        theme::accent()
     } else if s.starts_with("Hold") {
-        theme::WARNING
+        theme::warning()
     } else if s.starts_with("Alarm") {
-        theme::DANGER
+        theme::danger()
     } else {
-        theme::TEXT_DIM
+        theme::text_dim()
     }
 }
 fn fmt(v: f64) -> String {
@@ -89,12 +89,13 @@ fn button(ui: &mut egui::Ui, enabled: bool, text: &str) -> egui::Response {
 }
 /// filled action button (Start green, STOP red)
 fn filled(ui: &mut egui::Ui, enabled: bool, text: &str, fill: Color32, width: f32) -> egui::Response {
-    let b = egui::Button::new(RichText::new(text).family(crate::widgets::bold_family()).color(if enabled { Color32::WHITE } else { theme::TEXT_DISABLED })).fill(if enabled { fill } else { theme::RAISED }).min_size(egui::vec2(width, theme::CONTROL_HEIGHT));
+    let b = egui::Button::new(RichText::new(text).family(crate::widgets::bold_family()).color(if enabled { Color32::WHITE } else { theme::text_disabled() })).fill(if enabled { fill } else { theme::raised() }).min_size(egui::vec2(width, theme::CONTROL_HEIGHT));
     ui.add_enabled(enabled, b)
 }
 
 impl ControlApp {
     pub fn new(cc: &eframe::CreationContext<'_>, file: Option<String>) -> Self {
+        theme::init();
         theme::apply(&cc.egui_ctx);
         crate::fonts::install(&cc.egui_ctx); // bold / mono families the screen uses (missing = panic at the first frame)
         crate::icons::install(&cc.egui_ctx, crate::app_icons::RAW);
@@ -297,7 +298,7 @@ impl ControlApp {
                     self.link.stop();
                 }
                 if !self.link.last_error.is_empty() {
-                    ui.add(egui::Label::new(RichText::new(&self.link.last_error).color(theme::DANGER)).truncate()).tip(&self.link.last_error);
+                    ui.add(egui::Label::new(RichText::new(&self.link.last_error).color(theme::danger())).truncate()).tip(&self.link.last_error);
                 }
             });
         });
@@ -315,8 +316,8 @@ impl ControlApp {
                 ui.vertical(|ui| {
                     ui.set_width(104.0);
                     ui.spacing_mut().item_spacing.y = 0.0;
-                    ui.label(RichText::new(fmt([w.x, w.y, w.z][i])).monospace().size(24.0).color(theme::TEXT));
-                    ui.add(egui::Label::new(RichText::new(format!("machine {}", fmt([m.x, m.y, m.z][i]))).monospace().size(11.0).color(theme::TEXT_DIM)).extend());
+                    ui.label(RichText::new(fmt([w.x, w.y, w.z][i])).monospace().size(24.0).color(theme::text()));
+                    ui.add(egui::Label::new(RichText::new(format!("machine {}", fmt([m.x, m.y, m.z][i]))).monospace().size(11.0).color(theme::text_dim())).extend());
                 });
                 if button(ui, idle && free, i18n::t("Zero")).clicked() {
                     l.zero_axes(a);
@@ -462,7 +463,7 @@ impl ControlApp {
             self.surfacing = Some(["24", "24", "1.0", "40", "0.02", "1", "100", "18000"].map(String::from));
         }
         if !self.queue.is_empty() {
-            ui.label(RichText::new(i18n::t("From GCarve")).size(11.0).color(theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("From GCarve")).size(11.0).color(theme::text_dim()));
             let mut pick = None;
             egui::ScrollArea::vertical().id_salt("queue").max_height(120.0).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
@@ -488,12 +489,12 @@ impl ControlApp {
                     ui.end_row();
                 }
                 dim(ui, i18n::t("Spindle off at end"));
-                if p.spindle_off_at_end { ui.label("yes") } else { ui.label(RichText::new(i18n::t("no (M5 is added)")).color(theme::WARNING)) };
+                if p.spindle_off_at_end { ui.label("yes") } else { ui.label(RichText::new(i18n::t("no (M5 is added)")).color(theme::warning())) };
                 ui.end_row();
             });
             ui.spacing_mut().interact_size.y = row_h;
             for e in p.errors.iter().take(5) {
-                ui.add(egui::Label::new(RichText::new(format!("⚠ {e}")).size(11.0).color(theme::DANGER)).wrap());
+                ui.add(egui::Label::new(RichText::new(format!("⚠ {e}")).size(11.0).color(theme::danger())).wrap());
             }
         }
         if self.link.streaming || self.link.progress() > 0.0 {
@@ -505,9 +506,9 @@ impl ControlApp {
         }
         // a program waiting at a tool change (M6): what to put in, then carry on
         if let Some(bit) = self.link.tool_wait() {
-            egui::Frame::new().fill(theme::WARNING.gamma_multiply(0.18)).stroke(egui::Stroke::new(1.0, theme::WARNING)).corner_radius(6).inner_margin(10).show(ui, |ui| {
+            egui::Frame::new().fill(theme::warning().gamma_multiply(0.18)).stroke(egui::Stroke::new(1.0, theme::warning())).corner_radius(6).inner_margin(10).show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.label(RichText::new(i18n::t("Tool change")).family(crate::widgets::bold_family()).color(theme::WARNING));
+                ui.label(RichText::new(i18n::t("Tool change")).family(crate::widgets::bold_family()).color(theme::warning()));
                 ui.add(egui::Label::new(RichText::new(crate::i18n::tf("Put in {bit}.", &[("bit", &bit)])).size(14.0)).wrap());
                 small_wrap(ui, i18n::t("The spindle is off. Change the bit, touch off Z again (Probe Z or zero Z by hand: the new bit is a different length), then Continue."));
                 ui.horizontal(|ui| {
@@ -535,7 +536,7 @@ impl ControlApp {
         }
         section(ui, &crate::i18n::tf("FEED {f}% · RAPID {r}% · SPINDLE {s}%", &[("f", &self.link.st.feed_ov), ("r", &self.link.st.rapid_ov), ("s", &self.link.st.spindle_ov)]));
         let row = |ui: &mut egui::Ui, name: &str| {
-            ui.add_sized([56.0, 20.0], egui::Label::new(RichText::new(name).size(11.0).color(theme::TEXT_DIM)));
+            ui.add_sized([56.0, 20.0], egui::Label::new(RichText::new(name).size(11.0).color(theme::text_dim())));
         };
         ui.horizontal(|ui| {
             row(ui, i18n::t("Feed"));
@@ -570,7 +571,7 @@ impl ControlApp {
             ui.spacing_mut().item_spacing.y = 1.0;
             for l in &self.link.log {
                 let bad = l.starts_with("ALARM") || l.starts_with("error");
-                ui.label(RichText::new(l).monospace().size(11.0).color(if bad { theme::DANGER } else { theme::TEXT_DIM }));
+                ui.label(RichText::new(l).monospace().size(11.0).color(if bad { theme::danger() } else { theme::text_dim() }));
             }
         });
         let ok = self.link.connected() && !self.link.streaming;
@@ -679,13 +680,13 @@ impl ControlApp {
                 ui.add(egui::Label::new(t).wrap());
             };
             if !d.errors.is_empty() {
-                ui.label(RichText::new(i18n::t("Can't start:")).color(theme::DANGER).font(crate::widgets::bold(theme::FONT_SIZE)));
+                ui.label(RichText::new(i18n::t("Can't start:")).color(theme::danger()).font(crate::widgets::bold(theme::FONT_SIZE)));
                 for e in &d.errors {
-                    wrap(ui, RichText::new(format!("• {e}")).color(theme::DANGER));
+                    wrap(ui, RichText::new(format!("• {e}")).color(theme::danger()));
                 }
             } else {
                 if !d.warnings.is_empty() {
-                    ui.label(RichText::new(i18n::t("Check before starting:")).color(theme::WARNING).font(crate::widgets::bold(theme::FONT_SIZE)));
+                    ui.label(RichText::new(i18n::t("Check before starting:")).color(theme::warning()).font(crate::widgets::bold(theme::FONT_SIZE)));
                     for w in &d.warnings {
                         wrap(ui, RichText::new(format!("• {w}")));
                     }
@@ -697,7 +698,7 @@ impl ControlApp {
                     dim(ui, format!("of {lines}"));
                 });
                 if d.from_on {
-                    wrap(ui, RichText::new(i18n::t("Resume: the machine lifts to the top, starts the spindle, moves over the restart point and feeds down slowly. Check the zero is unchanged and the bit is the same one.")).color(theme::WARNING));
+                    wrap(ui, RichText::new(i18n::t("Resume: the machine lifts to the top, starts the spindle, moves over the restart point and feeds down slowly. Check the zero is unchanged and the bit is the same one.")).color(theme::warning()));
                 }
                 theme::checkbox(ui, &mut d.ack, i18n::t("I checked all of this"));
             }
@@ -764,18 +765,18 @@ impl eframe::App for ControlApp {
         let title = if self.link.program_name.is_empty() { i18n::t("GCarve Control").to_string() } else { format!("GCarve Control — {}", self.link.program_name) };
         ctx.send_viewport_cmd(egui::ViewportCommand::Title(title));
 
-        egui::Panel::top("control-header").exact_size(34.0).frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| self.header(ui));
-        egui::Panel::left("control-left").resizable(false).exact_size(300.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(12)).show(ui, |ui| {
+        egui::Panel::top("control-header").exact_size(34.0).frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin::symmetric(10, 0))).show(ui, |ui| self.header(ui));
+        egui::Panel::left("control-left").resizable(false).exact_size(300.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(12)).show(ui, |ui| {
             egui::ScrollArea::vertical().id_salt("left").show(ui, |ui| self.left(ui));
         });
-        egui::Panel::right("control-right").resizable(false).exact_size(320.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(12)).show(ui, |ui| self.right(ui, &ctx, now));
+        egui::Panel::right("control-right").resizable(false).exact_size(320.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(12)).show(ui, |ui| self.right(ui, &ctx, now));
         egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
-            egui::Panel::bottom("control-console").resizable(false).exact_size(170.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(6)).show(ui, |ui| self.console(ui));
+            egui::Panel::bottom("control-console").resizable(false).exact_size(170.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(6)).show(ui, |ui| self.console(ui));
             egui::CentralPanel::default().frame(egui::Frame::new().fill(theme::canvas_bg())).show(ui, |ui| {
                 self.preview.ui(ui, &self.link);
                 if self.link.program_name.is_empty() {
                     let r = ui.max_rect();
-                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, i18n::t("Open a G-code file, or send one from GCarve (File › Send to GCarve Control)"), egui::FontId::proportional(theme::FONT_SIZE), theme::TEXT_DIM);
+                    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, i18n::t("Open a G-code file, or send one from GCarve (File › Send to GCarve Control)"), egui::FontId::proportional(theme::FONT_SIZE), theme::text_dim());
                 }
             });
         });

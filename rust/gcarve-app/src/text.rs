@@ -543,7 +543,7 @@ impl TextDialog {
         let editing = self.item.id != 0;
         crate::widgets::Dialog::new(if editing { i18n::t("Edit Text") } else { i18n::t("Add Text") }).id("text").open(&mut open).show(ctx, |ui| {
             let u = units::name(&canvas.doc);
-            let dim = |t: &str| egui::RichText::new(t).color(crate::theme::TEXT.gamma_multiply(0.6));
+            let dim = |t: &str| egui::RichText::new(t).color(crate::theme::text().gamma_multiply(0.6));
             egui::Grid::new("text").num_columns(2).spacing([14.0, 6.0]).show(ui, |ui| {
                 ui.label(i18n::t("Text"));
                 let mut out = egui::TextEdit::multiline(&mut self.item.text).desired_width(320.0).min_size(egui::vec2(320.0, 70.0)).margin(egui::Margin::symmetric(9, 6)).font(crate::theme::font(crate::theme::FONT_SIZE)).show(ui);

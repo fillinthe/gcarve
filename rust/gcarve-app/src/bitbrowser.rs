@@ -1,5 +1,6 @@
-//! Bit catalog browser (Tool Library ▸ Browse bit catalog…): every bit in the database with a drawn icon of its
-//! type, filters by type / maker / size, and a detail panel with the maker's specs and chip loads.
+//! Add a bit (Tool Library › Add a bit…): pick the kind, then the size; the first row is a plain bit of that kind and
+//! size (no maker, numbers set by hand in the Tool Library), under it every maker's bit that matches, with a drawn
+//! icon of its type, a maker filter and a detail panel with the maker's specs and chip loads.
 
 #[allow(unused_imports)] // a file may only use it under one cfg
 use gcarve_ui::i18n;
@@ -29,21 +30,30 @@ const TYPES: &[(&str, &str, &[&str])] = &[ // i18n
     ("Other", "other", &["other", "thread-mill"]),
 ];
 
-/// Diameter filter (inches): label, min, max
-const SIZES: &[(&str, f64, f64)] = &[("Any size", 0.0, 1e9), ("Under 1/8\"", 0.0, 0.124), ("1/8\" – 1/4\"", 0.124, 0.251), ("1/4\" – 1/2\"", 0.251, 0.501), ("Over 1/2\"", 0.501, 1e9)]; // i18n
+/// Size chips: label, inches (a bit matches within 0.004 in, so 6 mm and 1/4 in stay apart)
+const SIZES_IN: &[(&str, f64)] = &[("1/16\"", 0.0625), ("1/8\"", 0.125), ("3/16\"", 0.1875), ("1/4\"", 0.25), ("3/8\"", 0.375), ("1/2\"", 0.5), ("3/4\"", 0.75), ("1\"", 1.0)];
+const SIZES_MM: &[(&str, f64)] = &[("1 mm", 1.0 / 25.4), ("2 mm", 2.0 / 25.4), ("3 mm", 3.0 / 25.4), ("4 mm", 4.0 / 25.4), ("6 mm", 6.0 / 25.4), ("8 mm", 8.0 / 25.4), ("10 mm", 10.0 / 25.4), ("12 mm", 12.0 / 25.4)];
+/// V-bit angle chips (included angle, degrees)
+const ANGLES: &[f64] = &[30.0, 45.0, 60.0, 90.0, 120.0];
+/// TYPES rows that are V-shaped: the angle chips show for them
+const V_KINDS: [usize; 2] = [8, 9];
 
 #[derive(Clone, PartialEq, Default)]
 struct Filter {
     query: String,
     kind: Option<usize>,
     maker: String,
-    size: usize,
+    /// inches
+    dia: Option<f64>,
+    angle: Option<f64>,
     feeds_only: bool,
 }
 
 #[derive(Default)]
 pub struct BitBrowser {
     pub open: bool,
+    /// the project is in mm: metric size chips first
+    pub mm: bool,
     filter: Filter,
     cache: Option<(Filter, Vec<usize>)>,
     makers: Vec<(String, usize)>,
@@ -92,13 +102,60 @@ pub fn tool_family(t: &Tool) -> &'static str {
     }
 }
 
+/// A chip in the picker's rows; true when clicked
+fn chip(ui: &mut egui::Ui, label: &str, on: bool, icon: Option<&str>) -> bool {
+    let lead = if icon.is_some() { 25.0 } else { 10.0 };
+    let tw = ui.painter().layout_no_wrap(label.to_string(), theme::font(11.0), theme::text()).size().x;
+    let (r, resp) = ui.allocate_exact_size(vec2(tw + lead + 8.0, 30.0), egui::Sense::click());
+    let resp = resp.on_hover_cursor(egui::CursorIcon::PointingHand);
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, on, label));
+    ui.painter().rect_filled(r, 6.0, if on { theme::accent() } else if resp.hovered() { theme::row_hover() } else { theme::field() });
+    if let Some(fam) = icon {
+        bit_icon(ui.painter(), Rect::from_min_size(r.left_top() + vec2(5.0, 3.0), vec2(16.0, 24.0)), fam, None);
+    }
+    ui.painter().text(pos2(r.left() + lead, r.center().y), egui::Align2::LEFT_CENTER, label, theme::font(11.0), if on { theme::ON_ACCENT } else { theme::text() });
+    resp.clicked()
+}
+
 impl BitBrowser {
+    fn sizes(&self) -> &'static [(&'static str, f64)] {
+        if self.mm { SIZES_MM } else { SIZES_IN }
+    }
+
+    /// The plain bit of the chosen kind and size (no maker): name, tool. Up-cut 1/4 in until something is chosen.
+    fn plain(&self) -> (String, Tool) {
+        let k = self.filter.kind.unwrap_or(0);
+        let v = V_KINDS.contains(&k);
+        let dia = self.filter.dia.unwrap_or(if v { 0.5 } else if self.mm { 6.0 / 25.4 } else { 0.25 });
+        let size = self.sizes().iter().chain(SIZES_IN).chain(SIZES_MM).find(|s| (s.1 - dia).abs() < 1e-6).map_or_else(|| format!("{}\"", trim(dia)), |s| s.0.to_string());
+        let kind = crate::i18n::t(TYPES[k].0);
+        let mut t = Tool { diameter: dia, ..Default::default() };
+        let name = match TYPES[k].1 {
+            "v-bit" | "engraving" => {
+                t.kind = ToolType::VBit;
+                t.angle = self.filter.angle.unwrap_or(if k == 9 { 30.0 } else { 90.0 });
+                format!("{size} {kind} {}°", trim(t.angle))
+            }
+            "ball-nose" => {
+                t.kind = ToolType::BallNose;
+                format!("{size} {kind}")
+            }
+            "tapered-ball" => {
+                // the size is the shank; a 1/16 in tip ball and 5° a side until the Tool Library says otherwise
+                (t.kind, t.radius, t.angle) = (ToolType::TaperedBall, 0.03125, 5.0);
+                format!("{size} {kind}")
+            }
+            _ => format!("{size} {kind}"),
+        };
+        t.name = name.clone();
+        (name, t)
+    }
+
     fn hits(&mut self) -> &[usize] {
         if self.cache.as_ref().is_none_or(|(f, _)| *f != self.filter) {
             let f = &self.filter;
             let words: Vec<String> = f.query.split_whitespace().map(|w| w.to_ascii_lowercase()).collect();
             let fams = f.kind.map(|k| TYPES[k].2);
-            let (lo, hi) = (SIZES[f.size].1, SIZES[f.size].2);
             let cat = get();
             let hits = cat
                 .bits
@@ -106,7 +163,8 @@ impl BitBrowser {
                 .enumerate()
                 .filter(|(_, b)| fams.is_none_or(|fs| fs.contains(&b.family.as_str())))
                 .filter(|(_, b)| f.maker.is_empty() || b.maker == f.maker)
-                .filter(|(_, b)| (lo..=hi).contains(&inches(b, b.diameter)))
+                .filter(|(_, b)| f.dia.is_none_or(|d| (inches(b, b.diameter) - d).abs() < 0.004))
+                .filter(|(_, b)| f.angle.is_none_or(|a| b.angle_deg.is_some_and(|x| (x - a).abs() < 0.6)))
                 .filter(|(_, b)| !f.feeds_only || !cat.chip_loads(b).is_empty())
                 .filter(|(_, b)| {
                     words.is_empty() || {
@@ -135,10 +193,11 @@ impl BitBrowser {
             return None;
         }
         let mut add = None;
+        let mut plain: Option<Tool> = None;
         let mut open = true;
-        crate::widgets::Dialog::new(i18n::t("Bit catalog")).id("bit-browser").open(&mut open).close_footer().width(940.0).show(ctx, |ui| {
+        crate::widgets::Dialog::new(i18n::t("Add a bit")).id("bit-browser").open(&mut open).close_footer().width(940.0).show(ctx, |ui| {
             if let Some(s) = status() {
-                ui.label(RichText::new(s).color(theme::TEXT_DIM));
+                ui.label(RichText::new(s).color(theme::text_dim()));
                 return;
             }
             let cat = get();
@@ -150,7 +209,68 @@ impl BitBrowser {
                 self.makers = m.into_iter().map(|(k, v)| (k.to_string(), v)).collect();
                 self.sort_makers();
             }
-            // search + maker + size + feeds
+            let step = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).font(crate::widgets::bold(theme::FONT_SIZE)).color(theme::text_strong()));
+            // 1: the kind, as chips with icons
+            step(ui, i18n::t("1. What kind of bit?"));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                for (k, (label, fam, _)) in TYPES.iter().enumerate() {
+                    let on = self.filter.kind == Some(k);
+                    if chip(ui, crate::i18n::t(label), on, Some(fam)) {
+                        self.filter.kind = if on { None } else { Some(k) };
+                        if !self.filter.kind.is_some_and(|k| V_KINDS.contains(&k)) {
+                            self.filter.angle = None;
+                        }
+                    }
+                }
+            });
+            // 2: the size (and the angle of a V-bit)
+            ui.add_space(2.0);
+            step(ui, i18n::t("2. What size?"));
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                if chip(ui, i18n::t("Any size"), self.filter.dia.is_none(), None) {
+                    self.filter.dia = None;
+                }
+                for (label, d) in self.sizes().iter().chain(if self.mm { SIZES_IN } else { SIZES_MM }) {
+                    let on = self.filter.dia == Some(*d);
+                    if chip(ui, label, on, None) {
+                        self.filter.dia = if on { None } else { Some(*d) };
+                    }
+                }
+            });
+            if self.filter.kind.is_some_and(|k| V_KINDS.contains(&k)) {
+                ui.horizontal_wrapped(|ui| {
+                    ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                    if chip(ui, i18n::t("Any angle"), self.filter.angle.is_none(), None) {
+                        self.filter.angle = None;
+                    }
+                    for a in ANGLES {
+                        let on = self.filter.angle == Some(*a);
+                        if chip(ui, &format!("{}°", trim(*a)), on, None) {
+                            self.filter.angle = if on { None } else { Some(*a) };
+                        }
+                    }
+                });
+            }
+            // 3: the plain bit, or a maker's
+            ui.add_space(2.0);
+            step(ui, i18n::t("3. Add a plain one, or pick the maker's exact bit"));
+            let (plain_name, plain_tool) = self.plain();
+            ui.horizontal(|ui| {
+                let (r, _) = ui.allocate_exact_size(vec2(22.0, 36.0), egui::Sense::hover());
+                bit_icon(ui.painter(), r, TYPES[self.filter.kind.unwrap_or(0)].1, Some(plain_tool.angle));
+                ui.vertical(|ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    ui.label(RichText::new(&plain_name).color(theme::text_strong()));
+                    ui.label(RichText::new(i18n::t("No maker. Feeds are suggested for your board; change any number in the Tool Library.")).small().color(theme::text_dim()));
+                });
+                if ui.add(crate::widgets::Button::new(i18n::t("Add this plain bit")).primary(true)).clicked() {
+                    plain = Some(plain_tool);
+                }
+            });
+            ui.add_space(2.0);
+            // narrow the makers' bits: search + maker + feeds
             ui.horizontal(|ui| {
                 let r = ui.add(crate::widgets::field(&mut self.filter.query).hint_text(i18n::t("Search: part number, name, size (1/4 down)")).desired_width(300.0));
                 crate::widgets::focus_first(ui, &r);
@@ -165,30 +285,7 @@ impl BitBrowser {
                         ui.selectable_value(&mut self.filter.maker, m.clone(), format!("{m}  ({n})"));
                     }
                 });
-                crate::widgets::combo_box("bb-size").selected_text(crate::i18n::t(SIZES[self.filter.size].0)).width(110.0).show_ui(ui, |ui| {
-                    for (i, s) in SIZES.iter().enumerate() {
-                        ui.selectable_value(&mut self.filter.size, i, crate::i18n::t(s.0));
-                    }
-                });
                 crate::widgets::checkbox(ui, &mut self.filter.feeds_only, i18n::t("With maker feeds"));
-            });
-            ui.add_space(4.0);
-            // type chips with icons
-            ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                for (k, (label, fam, _)) in TYPES.iter().enumerate() {
-                    let label = &crate::i18n::t(label);
-                    let on = self.filter.kind == Some(k);
-                    let tw = ui.painter().layout_no_wrap(label.to_string(), theme::font(11.0), theme::TEXT).size().x;
-                    let (r, resp) = ui.allocate_exact_size(vec2(tw + 30.0, 30.0), egui::Sense::click());
-                    let fill = if on { theme::ACCENT } else if resp.hovered() { theme::ROW_HOVER } else { theme::FIELD };
-                    ui.painter().rect_filled(r, 6.0, fill);
-                    bit_icon(ui.painter(), Rect::from_min_size(r.left_top() + vec2(5.0, 3.0), vec2(16.0, 24.0)), fam, None);
-                    ui.painter().text(pos2(r.left() + 25.0, r.center().y), egui::Align2::LEFT_CENTER, *label, theme::font(11.0), if on { Color32::WHITE } else { theme::TEXT });
-                    if resp.clicked() {
-                        self.filter.kind = if on { None } else { Some(k) };
-                    }
-                }
             });
             ui.add_space(6.0);
             let hits = self.hits().to_vec();
@@ -196,8 +293,8 @@ impl BitBrowser {
                 // results
                 ui.vertical(|ui| {
                     ui.set_width(560.0);
-                    ui.label(RichText::new(format!("{} bit(s)", hits.len())).small().color(theme::TEXT_DIM));
-                    let list_h = crate::widgets::list_height(ui, 150.0); // search row, two rows of type chips, the count
+                    ui.label(RichText::new(format!("{} bit(s)", hits.len())).small().color(theme::text_dim()));
+                    let list_h = crate::widgets::list_height(ui, 150.0).max(180.0); // what is left under the three steps
                     egui::ScrollArea::vertical().id_salt("bb-list").max_height(list_h).min_scrolled_height(list_h).show_rows(ui, 44.0, hits.len(), |ui, range| {
                         ui.spacing_mut().item_spacing.y = 0.0;
                         for &i in &hits[range] {
@@ -206,18 +303,18 @@ impl BitBrowser {
                             let on = self.selected == Some(i);
                             let p = ui.painter();
                             if on || resp.hovered() {
-                                p.rect_filled(r, 4.0, if on { theme::ACTIVE } else { theme::ROW_HOVER });
+                                p.rect_filled(r, 4.0, if on { theme::active() } else { theme::row_hover() });
                             }
                             bit_icon(p, Rect::from_min_size(r.left_top() + vec2(8.0, 4.0), vec2(22.0, 36.0)), &b.family, b.angle_deg);
                             let pc = ui.painter_at(Rect::from_min_max(r.left_top(), pos2(r.right() - 120.0, r.bottom())));
-                            pc.text(pos2(r.left() + 40.0, r.top() + 6.0), egui::Align2::LEFT_TOP, format!("{}  {}", b.maker, b.part_number), theme::font(12.0), Color32::WHITE);
-                            pc.text(pos2(r.left() + 40.0, r.top() + 24.0), egui::Align2::LEFT_TOP, &b.name, theme::font(11.0), theme::TEXT_DIM);
+                            pc.text(pos2(r.left() + 40.0, r.top() + 6.0), egui::Align2::LEFT_TOP, format!("{}  {}", b.maker, b.part_number), theme::font(12.0), theme::text_strong());
+                            pc.text(pos2(r.left() + 40.0, r.top() + 24.0), egui::Align2::LEFT_TOP, &b.name, theme::font(11.0), theme::text_dim());
                             let spec = format!("{} · {}F", size_text(b, b.diameter), b.flutes);
-                            p.text(pos2(r.right() - 10.0, r.top() + 8.0), egui::Align2::RIGHT_TOP, spec, theme::font(12.0), theme::TEXT);
+                            p.text(pos2(r.right() - 10.0, r.top() + 8.0), egui::Align2::RIGHT_TOP, spec, theme::font(12.0), theme::text());
                             if self.added.contains(&i) {
-                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, i18n::t("✓ in library"), theme::font(10.0), theme::MODE_SIMULATE);
+                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, i18n::t("✓ in library"), theme::font(10.0), theme::mode_simulate());
                             } else if b.chip_load.as_ref().is_some_and(|c| !c.is_empty()) || b.chipload_ref.is_some() {
-                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, i18n::t("maker feeds"), theme::font(10.0), theme::MODE_TOOLPATHS);
+                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, i18n::t("maker feeds"), theme::font(10.0), theme::mode_toolpaths());
                             }
                             if resp.double_clicked() {
                                 add = Some(i);
@@ -233,22 +330,22 @@ impl BitBrowser {
                     ui.set_width(320.0);
                     let Some(b) = self.selected.and_then(|i| cat.bits.get(i)) else {
                         ui.add_space(60.0);
-                        ui.label(RichText::new(i18n::t("Pick a bit to see its details.\nDouble-click adds it to your library.")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Pick a bit to see its details.\nDouble-click adds it to your library.")).color(theme::text_dim()));
                         return;
                     };
                     ui.horizontal_top(|ui| {
                         let (r, _) = ui.allocate_exact_size(vec2(70.0, 120.0), egui::Sense::hover());
                         bit_icon(ui.painter(), r, &b.family, b.angle_deg);
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(format!("{} {}", b.maker, b.part_number)).size(15.0).family(crate::widgets::bold_family()).color(Color32::WHITE));
-                            ui.add(egui::Label::new(RichText::new(&b.name).color(theme::TEXT)).wrap());
-                            ui.label(RichText::new(TYPES.iter().find(|t| t.2.contains(&b.family.as_str())).map_or(b.family.as_str(), |t| crate::i18n::t(t.0))).small().color(theme::TEXT_DIM));
+                            ui.label(RichText::new(format!("{} {}", b.maker, b.part_number)).size(15.0).family(crate::widgets::bold_family()).color(theme::text_strong()));
+                            ui.add(egui::Label::new(RichText::new(&b.name).color(theme::text())).wrap());
+                            ui.label(RichText::new(TYPES.iter().find(|t| t.2.contains(&b.family.as_str())).map_or(b.family.as_str(), |t| crate::i18n::t(t.0))).small().color(theme::text_dim()));
                         });
                     });
                     ui.add_space(6.0);
                     egui::Grid::new("bb-spec").num_columns(2).spacing(vec2(16.0, 4.0)).show(ui, |ui| {
                         let mut row = |k: &str, v: String| {
-                            ui.label(RichText::new(k).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(k).color(theme::text_dim()));
                             ui.label(v);
                             ui.end_row();
                         };
@@ -272,10 +369,10 @@ impl BitBrowser {
                     let loads = cat.chip_loads(b);
                     if !loads.is_empty() {
                         ui.add_space(6.0);
-                        ui.label(RichText::new(i18n::t("Maker chip load (in/tooth)")).small().color(theme::MODE_TOOLPATHS));
+                        ui.label(RichText::new(i18n::t("Maker chip load (in/tooth)")).small().color(theme::mode_toolpaths()));
                         egui::Grid::new("bb-loads").num_columns(2).spacing(vec2(16.0, 2.0)).show(ui, |ui| {
                             for (m, [lo, hi]) in &loads {
-                                ui.label(RichText::new(m).small().color(theme::TEXT_DIM));
+                                ui.label(RichText::new(m).small().color(theme::text_dim()));
                                 ui.label(RichText::new(format!("{lo:.4} – {hi:.4}")).small());
                                 ui.end_row();
                             }
@@ -284,7 +381,7 @@ impl BitBrowser {
                     ui.add_space(10.0);
                     let i = self.selected.unwrap_or_default();
                     let done = self.added.contains(&i);
-                    if ui.add_enabled(!done, egui::Button::new(if done { i18n::t("✓ In your library") } else { i18n::t("Add to library") }).fill(theme::ACCENT)).clicked() {
+                    if ui.add_enabled(!done, egui::Button::new(RichText::new(if done { i18n::t("✓ In your library") } else { i18n::t("Add to library") }).color(theme::ON_ACCENT)).fill(theme::accent())).clicked() {
                         add = Some(i);
                     }
                     // the shop (and any affiliate tag) is set on the server: Admin › Bit shop link
@@ -297,6 +394,9 @@ impl BitBrowser {
         });
         if !open {
             self.open = false;
+        }
+        if plain.is_some() {
+            return plain;
         }
         add.map(|i| {
             let mut mine = my_makers();
@@ -442,5 +542,27 @@ pub fn bit_icon(p: &Painter, r: Rect, family: &str, angle: Option<f64>) {
                 _ => flutes(p, y0, y1, 1.0),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_plain_bit_takes_the_chosen_kind_size_and_angle() {
+        let mut b = BitBrowser::default();
+        assert_eq!((b.plain().1.kind, b.plain().1.diameter), (ToolType::EndMill, 0.25)); // nothing chosen: a 1/4 in end mill
+        b.filter.kind = Some(8); // V-bit
+        b.filter.dia = Some(0.5);
+        b.filter.angle = Some(60.0);
+        let (name, t) = b.plain();
+        assert_eq!((t.kind, t.diameter, t.angle), (ToolType::VBit, 0.5, 60.0));
+        assert!(name.contains("1/2") && name.contains("60") && t.catalog.is_empty(), "{name}");
+        b.filter.kind = Some(6); // ball nose, metric project
+        b.mm = true;
+        b.filter.dia = Some(6.0 / 25.4);
+        assert_eq!(b.plain().1.kind, ToolType::BallNose);
+        assert!(b.plain().0.contains("6 mm"));
     }
 }

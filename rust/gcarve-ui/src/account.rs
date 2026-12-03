@@ -51,7 +51,7 @@ impl Account {
         let reason = self.reason.clone();
         let body = |ui: &mut egui::Ui| {
             if !reason.is_empty() && !cloud.signed_in() {
-                ui.label(RichText::new(&reason).color(theme::ACCENT));
+                ui.label(RichText::new(&reason).color(theme::accent()));
                 ui.add_space(4.0);
             }
             if let Some(u) = cloud.user.clone() {
@@ -60,11 +60,11 @@ impl Account {
                 let plan = if cloud.ent.plan == "pro" { format!("{app} Pro") } else { i18n::tf("Free plan · {max_projects} cloud projects", &[("max_projects", &cloud.ent.max_projects)]) };
                 let desk = if !Cloud::web() && !cloud.ent.desktop { format!(" · the desktop app is part of {app} Pro") } else { String::new() };
                 let role = match u.role.as_str() { "superadmin" => crate::i18n::t(" · super admin"), "admin" => crate::i18n::t(" · admin"), _ => "" };
-                ui.label(RichText::new(format!("{plan}{role}{desk}")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(format!("{plan}{role}{desk}")).color(theme::text_dim()));
                 if self.gate {
                     let grace = cloud.grace_days_left();
                     let note = if grace > 0 { format!(" (Licence still valid offline for {grace} day(s).)") } else { String::new() };
-                    ui.label(RichText::new(i18n::tf("The desktop app is part of {app} Pro. Upgrade on your account page, then press Check again.{note}", &[("app", &app), ("note", &note)])).color(theme::ORANGE));
+                    ui.label(RichText::new(i18n::tf("The desktop app is part of {app} Pro. Upgrade on your account page, then press Check again.{note}", &[("app", &app), ("note", &note)])).color(theme::orange()));
                     if ui.add_enabled(cloud.busy == 0, egui::Button::new(crate::i18n::t("Check again"))).clicked() {
                         cloud.check_session(ui.ctx());
                     }
@@ -102,7 +102,7 @@ impl Account {
                         }
                     });
                     if !cloud.error.is_empty() && cloud.error != "sign in required" {
-                        ui.add(egui::Label::new(RichText::new(&cloud.error).color(theme::DANGER)).wrap());
+                        ui.add(egui::Label::new(RichText::new(&cloud.error).color(theme::danger())).wrap());
                     }
                     return;
                 }
@@ -127,7 +127,7 @@ impl Account {
                     }
                 }
                 ui.add_space(8.0);
-                ui.label(RichText::new(crate::i18n::t("Already have a password? Sign in here:")).color(theme::TEXT_DIM).small());
+                ui.label(RichText::new(crate::i18n::t("Already have a password? Sign in here:")).color(theme::text_dim()).small());
                 let w = ui.available_width();
                 ui.label(crate::i18n::t("Email"));
                 ui.add(widgets::field(&mut self.fields[0]).desired_width(w));
@@ -139,7 +139,7 @@ impl Account {
                 }
                 // "sign in required" is only the answer to the session check of a signed-out visitor, not a mistake of theirs
                 if !cloud.error.is_empty() && cloud.error != "sign in required" {
-                    ui.add(egui::Label::new(RichText::new(&cloud.error).color(theme::DANGER)).wrap());
+                    ui.add(egui::Label::new(RichText::new(&cloud.error).color(theme::danger())).wrap());
                 }
                 ui.horizontal(|ui| {
                     let ready = cloud.busy == 0 && self.fields[0].len() > 3 && !self.fields[1].is_empty();
@@ -147,14 +147,14 @@ impl Account {
                         cloud.sign_in(ui.ctx(), &self.fields[0].clone(), &self.fields[1].clone(), &self.fields[3].clone());
                         self.fields[3].clear(); // codes are single-use; the password stays for the code step
                     }
-                    if ui.add(egui::Link::new(RichText::new(crate::i18n::t("Forgot password?")).small().color(theme::GROUP_ARRANGE))).clicked() {
+                    if ui.add(egui::Link::new(RichText::new(crate::i18n::t("Forgot password?")).small().color(theme::group_arrange()))).clicked() {
                         cloud.open_web(ui.ctx(), "/signin/?forgot");
                     }
                 });
                 if self.gate {
                     ui.add_space(4.0);
                     let text = if Cloud::web() { format!("{app} online needs an account: a free one is enough, and your work is kept for you.") } else { i18n::tf("The desktop app needs a {app} Pro account (it keeps working offline for 14 days after each sign-in check).", &[("app", &app)]) };
-                    ui.label(RichText::new(text).color(theme::TEXT_DIM).small());
+                    ui.label(RichText::new(text).color(theme::text_dim()).small());
                 }
             }
         };

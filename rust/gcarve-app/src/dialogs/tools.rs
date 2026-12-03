@@ -139,7 +139,6 @@ impl ToolsDialog {
         let mut open = true;
         enum Act {
             Load(usize),
-            Add,
             Delete,
             Duplicate,
             SavePreset,
@@ -183,18 +182,18 @@ impl ToolsDialog {
                             if foldered && heading.as_deref() != Some(t.group.to_lowercase().as_str()) {
                                 heading = Some(t.group.to_lowercase());
                                 ui.add_space(4.0);
-                                ui.label(RichText::new(if t.group.is_empty() { i18n::t("No folder") } else { t.group.as_str() }).small().family(crate::widgets::bold_family()).color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(if t.group.is_empty() { i18n::t("No folder") } else { t.group.as_str() }).small().family(crate::widgets::bold_family()).color(crate::theme::text_dim()));
                             }
                             let (r, resp) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 44.0), egui::Sense::click());
                             let on = i == self.cur;
                             if on || resp.hovered() {
-                                ui.painter().rect_filled(r, 5.0, if on { crate::theme::ACCENT } else { crate::theme::ROW_HOVER });
+                                ui.painter().rect_filled(r, 5.0, if on { crate::theme::accent() } else { crate::theme::row_hover() });
                             }
                             crate::bitbrowser::bit_icon(ui.painter(), egui::Rect::from_min_size(r.left_top() + egui::vec2(8.0, 6.0), egui::vec2(16.0, 32.0)), crate::bitbrowser::tool_family(t), Some(t.angle));
-                            let sub_col = if on { egui::Color32::from_white_alpha(200) } else { crate::theme::TEXT_DIM };
+                            let sub_col = if on { egui::Color32::from_white_alpha(200) } else { crate::theme::text_dim() };
                             let name = if slots > 0 { format!("{}  {}", slot_text(t.slot), t.name) } else { t.name.clone() };
                             let p = ui.painter_at(r);
-                            p.text(r.left_top() + egui::vec2(34.0, 15.0), egui::Align2::LEFT_CENTER, name, crate::theme::font(13.0), crate::theme::TEXT);
+                            p.text(r.left_top() + egui::vec2(34.0, 15.0), egui::Align2::LEFT_CENTER, name, crate::theme::font(13.0), crate::theme::text());
                             let n = used(i);
                             let sub = format!("{} · Ø {} {} · {}F{}", kind_label(t), super::fmt_len(t.diameter / unit), unit_name, t.flutes, if n > 0 { format!(" · {n} toolpath{}", if n == 1 { "" } else { "s" }) } else { String::new() });
                             p.text(r.left_top() + egui::vec2(34.0, 31.0), egui::Align2::LEFT_CENTER, sub, crate::theme::font(11.0), sub_col);
@@ -208,11 +207,9 @@ impl ToolsDialog {
                     });
                     ui.add_space(6.0);
                     ui.horizontal(|ui| {
-                        if ui.add(crate::widgets::Button::new(i18n::t("Browse catalog…")).primary(true)).tip(i18n::t("Whiteside, Amana, SpeTool, Onsrud and more: pick by type, maker and size")).clicked() {
+                        if ui.add(crate::widgets::Button::new(i18n::t("Add a bit…")).primary(true)).tip(i18n::t("Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)")).clicked() {
+                            self.browser.mm = doc.bare_unit_in > 0.0 && doc.bare_unit_in < 0.1;
                             self.browser.open = true;
-                        }
-                        if ui.button(i18n::t("New bit")).tip(i18n::t("A blank 1/4 in end mill to fill in")).clicked() {
-                            act = Some(Act::Add);
                         }
                     });
                     ui.horizontal(|ui| {
@@ -256,10 +253,10 @@ impl ToolsDialog {
                         ui.vertical(|ui| {
                             ui.add(crate::widgets::field(&mut self.name).desired_width(440.0).font(crate::theme::font(15.0)));
                             ui.horizontal(|ui| {
-                                ui.label(RichText::new(i18n::t("Folder")).small().color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(i18n::t("Folder")).small().color(crate::theme::text_dim()));
                                 ui.add(crate::widgets::field(&mut self.group).desired_width(120.0).hint_text(i18n::t("none (e.g. V-bits)")));
                                 // VCarve's tool name format: a pattern of the bit's own numbers, kept on this device
-                                ui.label(RichText::new(i18n::t("Name pattern")).small().color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(i18n::t("Name pattern")).small().color(crate::theme::text_dim()));
                                 let (fmt, r) = super::stored_field(ui, NAME_FMT_KEY, DEFAULT_NAME_FMT, |t| crate::widgets::field(t).desired_width(190.0));
                                 r.on_hover_text("Name pattern: {type} {diameter} {angle} {flutes} {radius}");
                                 if ui.button(i18n::t("Rename")).on_hover_text(i18n::t("Rename this bit from the pattern")).clicked() {
@@ -271,7 +268,7 @@ impl ToolsDialog {
                             });
                             let n = used(self.cur);
                             let text = if n == 0 { i18n::t("Not used by any toolpath in this project").to_string() } else { i18n::tf("Used by {n} toolpath{s} in this project", &[("n", &n), ("s", &(if n == 1 { "" } else { "s" }))]) };
-                            ui.label(RichText::new(text).small().color(crate::theme::TEXT_DIM));
+                            ui.label(RichText::new(text).small().color(crate::theme::text_dim()));
                         });
                     });
                     ui.add_space(8.0);
@@ -280,7 +277,12 @@ impl ToolsDialog {
                             ui.horizontal_wrapped(|ui| {
                                 ui.spacing_mut().item_spacing.x = 2.0;
                                 let was = self.kind;
+                                // the torch only for plasma work: a router user saw it among the bits (UX review 2026-11-27)
+                                let plasma = self.kind == ToolType::Plasma || doc.material.post.starts_with("plasma") || doc.tools.iter().any(|t| t.kind == ToolType::Plasma);
                                 for (k, label) in [(ToolType::EndMill, i18n::t("End mill")), (ToolType::VBit, i18n::t("V-bit")), (ToolType::BallNose, i18n::t("Ball nose")), (ToolType::TaperedBall, i18n::t("Tapered ball")), (ToolType::RoundOver, i18n::t("Round-over")), (ToolType::Plasma, i18n::t("Plasma torch"))] {
+                                    if k == ToolType::Plasma && !plasma {
+                                        continue;
+                                    }
                                     ui.selectable_value(&mut self.kind, k, label);
                                 }
                                 // a V-bit's 90° or no tip size makes no tapered ball nose: start from a common one
@@ -481,18 +483,6 @@ impl ToolsDialog {
         let mut saved = false;
         match act {
             Some(Act::Load(i)) => self.load(doc, i),
-            Some(Act::Add) => {
-                doc.checkpoint();
-                let mut t = Tool { name: i18n::t("New Tool").into(), ..Default::default() };
-                let s = pipeline::suggest(doc, &t);
-                (t.feed_xy, t.feed_z, t.stepdown, t.rpm) = (s.feed_xy, s.feed_z, s.stepdown, s.rpm);
-                doc.tools.push(t);
-                let n = doc.tools.len() - 1;
-                let slots = toollib::machine_slots(doc);
-                toollib::assign_slots(&mut doc.tools, n, slots);
-                self.load(doc, n);
-                saved = true;
-            }
             Some(Act::Delete) if doc.tools.len() > 1 => {
                 doc.checkpoint();
                 let i = self.cur;
@@ -554,8 +544,13 @@ impl ToolsDialog {
                 doc.tools[self.cur].presets.retain(|p| !p.material.eq_ignore_ascii_case(&m));
                 saved = true;
             }
-            Some(Act::AddBit(t)) => {
+            Some(Act::AddBit(mut t)) => {
                 doc.checkpoint();
+                if t.catalog.is_empty() {
+                    // a plain bit: no maker numbers, so the suggested ones for this board
+                    let s = pipeline::suggest(doc, &t);
+                    (t.feed_xy, t.feed_z, t.stepdown, t.rpm) = (s.feed_xy, s.feed_z, s.stepdown, s.rpm);
+                }
                 doc.tools.push(*t);
                 let n = doc.tools.len() - 1;
                 let slots = toollib::machine_slots(doc);
@@ -696,7 +691,7 @@ fn kind_label(t: &Tool) -> String {
 
 /// A titled panel of the dialog
 fn card(ui: &mut egui::Ui, title: &str, width: f32, add: impl FnOnce(&mut egui::Ui)) {
-    egui::Frame::new().fill(crate::theme::BG).corner_radius(6.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
+    egui::Frame::new().fill(crate::theme::bg()).corner_radius(6.0).inner_margin(egui::Margin::same(10)).show(ui, |ui| {
         ui.vertical(|ui| {
             ui.set_width(width - 20.0);
             ui.label(RichText::new(title).family(crate::widgets::bold_family()));

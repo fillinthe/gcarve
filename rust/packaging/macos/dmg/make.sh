@@ -14,6 +14,9 @@ MNT=$(hdiutil attach -readwrite -noverify -noautoopen "$WORK/rw.dmg" | awk -F'\t
 sleep 2
 # GCARVE_DMG_DSSTORE=<.DS_Store taken from an earlier GCarve dmg>: the same layout without asking Finder (2026-11-22:
 # Finder stopped answering Apple Events and the release build stopped here)
+# layout.DS_Store (from the 0.1.41 dmg) is the default since 2026-12-02, when Finder timed out again; delete it to
+# have Finder lay the window out afresh (needed only when the background or icon positions change)
+[ -n "$GCARVE_DMG_DSSTORE" ] || { [ -f "$HERE/layout.DS_Store" ] && GCARVE_DMG_DSSTORE="$HERE/layout.DS_Store"; }
 if [ -n "$GCARVE_DMG_DSSTORE" ]; then
   cp "$GCARVE_DMG_DSSTORE" "$MNT/.DS_Store"
 else

@@ -81,6 +81,25 @@ const VIEWS: [(&str, &str, &str); 69] = [ // i18n
     ("Command palette", "⌘K", "palette"),
 ];
 
+/// VCarve's names for what GCarve calls something else, so someone moving over finds it by the word they know (UX
+/// review 2026-11-27)
+const VCARVE: [(&str, &str); 14] = [ // i18n
+    ("Job Setup (VCarve): board size, units, zero", "board"),
+    ("Material Setup (VCarve): board, zero, lift heights", "board"),
+    ("Save Toolpath (VCarve): Export G-code", "export"),
+    ("Quick Engrave (VCarve): a Profile cut On the line", "kind:0"),
+    ("Drilling toolpath (VCarve): Drill", "kind:2"),
+    ("Fluting toolpath (VCarve): Flute", "kind:6"),
+    ("Toolpath Operations (VCarve): new toolpath tiles", "tab:toolpaths"),
+    ("Tool Database (VCarve): Tool Library", "tools"),
+    ("Preview Toolpaths (VCarve): Simulate", "mode:Simulate"),
+    ("Import Bitmap (VCarve): picture to draw over", "picture"),
+    ("Fit Curves to Vectors (VCarve)", "fitcurves:0.005"),
+    ("Mirror (VCarve): flip", "fliph"),
+    ("Offset Vectors (VCarve)", "offset"),
+    ("Nest Parts (VCarve)", "nest"),
+];
+
 /// toolbar ids whose run id differs (Main.qml tbRun)
 fn run_id(id: &str) -> &str {
     match id {
@@ -108,6 +127,9 @@ pub fn commands(posts: &[(String, String)], post: &str, vars: &[(String, String)
     }
     for (text, key, id) in VIEWS {
         c.push(Command { cat: "View", text: i18n::t(text).into(), key: key.into(), id: id.into() });
+    }
+    for (text, id) in VCARVE {
+        c.push(Command { cat: "VCarve", text: i18n::t(text).into(), key: String::new(), id: id.into() });
     }
     for (id, name) in posts {
         c.push(Command { cat: "Post", text: name.clone(), key: if id == post { "current".into() } else { String::new() }, id: format!("post:{id}") });

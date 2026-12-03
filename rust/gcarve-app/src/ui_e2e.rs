@@ -668,3 +668,38 @@ fn tab_into_a_field_selects_its_text() {
     h.run();
     assert_ne!(h.state()[0], "1", "no select-all without Tab");
 }
+
+/// a toolpath form open on one drawing closes when another tab comes up (error log 2026-11-30: editing toolpath 7,
+/// File › New Tray opened a new tab, and OK wrote toolpath 7 of an empty list: the app stopped)
+#[test]
+fn an_open_toolpath_form_closes_when_another_drawing_comes_up() {
+    let mut h = harness(true);
+    h.state_mut().test_edit_op(6);
+    h.run_steps(2);
+    assert!(h.state().test_op_open());
+    h.state_mut().test_new_tab();
+    h.run_steps(3);
+    assert!(!h.state().test_op_open(), "the form followed the new drawing");
+}
+
+/// owner 2026-12-02: "if I am saving I should not be able to quit"
+#[test]
+fn a_quit_asked_for_during_a_save_waits_for_the_save() {
+    let mut h = harness(false);
+    // a server that takes the upload and never answers
+    let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let base = format!("http://{}", server.local_addr().unwrap());
+    let ctx = h.ctx.clone();
+    h.state_mut().test_cloud_save(&ctx, &base);
+    let close = |h: &mut H| h.input_mut().viewports.entry(egui::ViewportId::ROOT).or_default().events.push(egui::ViewportEvent::Close);
+    close(&mut h);
+    h.run_steps(3);
+    assert!(h.state().test_quit_waiting(), "the quit is held while the save is on its way");
+    drop(server); // the save is answered (here: the line drops)
+    let t = std::time::Instant::now();
+    while h.state().test_quit_waiting() && t.elapsed().as_secs() < 20 {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        h.run_steps(1);
+    }
+    assert!(!h.state().test_quit_waiting(), "and goes on once it has landed");
+}

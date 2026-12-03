@@ -670,9 +670,9 @@ impl Canvas {
                 stroke_path(&painter, pts, s.c.closed, Stroke::new(2.0, SELECTED));
             } else if layer.is_some_and(|l| l.keep_out) && s.c.closed {
                 // keep-out zones (clamps, screws): thick red, so nobody mistakes them for parts
-                stroke_path(&painter, pts, true, Stroke::new(2.0, crate::theme::DANGER));
+                stroke_path(&painter, pts, true, Stroke::new(2.0, crate::theme::danger()));
             } else {
-                let stroke = Stroke::new(1.0, layer.map(|l| hex(&l.color)).unwrap_or(c(0xd7dae0)));
+                let stroke = Stroke::new(1.0, theme::ink(layer.map(|l| hex(&l.color)).unwrap_or(c(0xd7dae0))));
                 if layer.is_some_and(|l| l.locked) {
                     let mut pts = pts;
                     if s.c.closed && !pts.is_empty() {
@@ -740,7 +740,7 @@ impl Canvas {
         let k = 1.0 / self.doc.bare_unit_in; // display units per inch
         let Some((step, sub, dec)) = ruler_scale(view.zoom as f64 / k) else { return };
         let minor = step / sub as f64;
-        let (bg, tick, text) = (c(0x2b2b2b), c(0x8a8a8a), c(0xb0b0b0));
+        let (bg, tick, text) = if theme::is_light() { (theme::bg(), c(0x8a8a8a), theme::text_dim()) } else { (c(0x2b2b2b), c(0x8a8a8a), c(0xb0b0b0)) };
         let top = Rect::from_min_max(rect.min, egui::pos2(rect.right(), rect.top() + r));
         let left = Rect::from_min_max(rect.min, egui::pos2(rect.left() + r, rect.bottom()));
         painter.rect_filled(top, 0.0, bg);
@@ -778,8 +778,8 @@ impl Canvas {
                 painter.add(egui::epaint::TextShape::new(egui::pos2(rect.left() + 1.0, sy - 3.0), g, text).with_angle(-std::f32::consts::FRAC_PI_2));
             }
         }
-        painter.hline(ex..=rect.right(), ey, Stroke::new(1.0, theme::BORDER));
-        painter.vline(ex, ey..=rect.bottom(), Stroke::new(1.0, theme::BORDER));
+        painter.hline(ex..=rect.right(), ey, Stroke::new(1.0, theme::border()));
+        painter.vline(ex, ey..=rect.bottom(), Stroke::new(1.0, theme::border()));
         painter.rect_filled(Rect::from_min_size(rect.min, egui::vec2(r, r)), 0.0, bg); // corner: the unit
         painter.text(rect.min + egui::vec2(r / 2.0, r / 2.0), egui::Align2::CENTER_CENTER, units::name(&self.doc), font, text);
         // pointer markers
@@ -805,7 +805,10 @@ impl Canvas {
             }
             let sx = step as f32 * view.zoom;
             let (w0, w1) = (view.to_doc(rect.left_bottom()), view.to_doc(rect.right_top()));
-            let (minor, major) = (Stroke::new(1.0, c(0x2e2e2e)), Stroke::new(1.0, c(0x3a3a3a)));
+            // a little off the background, towards its opposite: visible on any background colour
+            let bg = theme::canvas_bg();
+            let off = |k: i16| { let d = if bg.r() as u16 + bg.g() as u16 + bg.b() as u16 > 380 { -2 * k } else { k }; Color32::from_rgb((bg.r() as i16 + d).clamp(0, 255) as u8, (bg.g() as i16 + d).clamp(0, 255) as u8, (bg.b() as i16 + d).clamp(0, 255) as u8) };
+            let (minor, major) = (Stroke::new(1.0, off(8)), Stroke::new(1.0, off(20)));
             for i in (w0.x / step).floor() as i64..=(w1.x / step).ceil() as i64 {
                 let x = snap(view.origin.x + i as f32 * sx);
                 painter.vline(x, rect.y_range(), if i % n == 0 { major } else { minor });
@@ -874,8 +877,8 @@ impl Canvas {
                     for (has, h) in [(n.has_in, n.inh), (n.has_out, n.out)] {
                         if has {
                             let hs = view.to_screen(h);
-                            painter.line_segment([p, hs], Stroke::new(1.0, theme::TOOL_DRAW));
-                            painter.circle(hs, 3.5, theme::TOOL_DRAW, Stroke::new(1.0, theme::TOOL_DRAW));
+                            painter.line_segment([p, hs], Stroke::new(1.0, theme::tool_draw()));
+                            painter.circle(hs, 3.5, theme::tool_draw(), Stroke::new(1.0, theme::tool_draw()));
                         }
                     }
                 }
@@ -923,8 +926,8 @@ impl Canvas {
         let size = egui::vec2(width, galley.size().y + 20.0);
         let r = Rect::from_min_size(egui::pos2(area.center().x - width / 2.0, area.top() + 14.0), size);
         painter.rect_filled(r, 6.0, Color32::from_rgb(0x4a, 0x1d, 0x1d));
-        painter.rect_stroke(r, 6.0, Stroke::new(1.5, theme::DANGER), egui::StrokeKind::Inside);
-        painter.circle_filled(r.left_center() + egui::vec2(18.0, 0.0), 8.0, theme::DANGER);
+        painter.rect_stroke(r, 6.0, Stroke::new(1.5, theme::danger()), egui::StrokeKind::Inside);
+        painter.circle_filled(r.left_center() + egui::vec2(18.0, 0.0), 8.0, theme::danger());
         painter.text(r.left_center() + egui::vec2(18.0, 0.0), egui::Align2::CENTER_CENTER, "!", theme::font(theme::FONT_SIZE), Color32::WHITE);
         painter.galley(r.min + egui::vec2(34.0, 10.0), galley, Color32::WHITE);
         if ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|p| r.contains(p))) {
@@ -1162,7 +1165,7 @@ impl Canvas {
 
 /// Toolpath kind colours (Theme.kindColor in the Qt app)
 pub fn kind_color(k: OpType) -> Color32 {
-    match k {
+    theme::ink(match k {
         OpType::Profile => Color32::from_rgb(0x6c, 0xb6, 0xff),
         OpType::Pocket => Color32::from_rgb(0x38, 0xc7, 0xd0),
         OpType::Drill => Color32::from_rgb(0xff, 0x6b, 0x6b),
@@ -1176,7 +1179,7 @@ pub fn kind_color(k: OpType) -> Color32 {
         OpType::Imported => Color32::from_rgb(0xb0, 0xb4, 0xbc),
         OpType::Texture => Color32::from_rgb(0xe0, 0xa8, 0x7a),
         OpType::Photo => Color32::from_rgb(0xa8, 0xc8, 0xe8),
-    }
+    })
 }
 
 /// Points along a G2/G3 arc from a to b with centre offset (i, j) from a.

@@ -159,15 +159,15 @@ impl Canvas {
             let tiny = format!("{}", j + 1);
             if j as i32 == self.doc.active_sheet {
                 // the sheet being worked on: its name in the accent colour and a bar over the board
-                painter.rect_filled(Rect::from_min_size(board.left_top() - egui::vec2(0.0, 3.0), egui::vec2(board.width(), 3.0)), 1.0, theme::ACCENT);
-                label(board.left_top() - egui::vec2(0.0, 3.0), board.width(), &[format!("{name}  ·  {}", i18n::t("editing")), name, short, tiny], theme::ACCENT);
+                painter.rect_filled(Rect::from_min_size(board.left_top() - egui::vec2(0.0, 3.0), egui::vec2(board.width(), 3.0)), 1.0, theme::accent());
+                label(board.left_top() - egui::vec2(0.0, 3.0), board.width(), &[format!("{name}  ·  {}", i18n::t("editing")), name, short, tiny], theme::accent());
                 continue; // the active board and its shapes are drawn by `ui` as always
             }
             let (hot, over) = (target == Some(j), hovered == Some(j));
             let (fill, stroke) = if hot {
-                (60, Stroke::new(2.0, theme::ACCENT))
+                (60, Stroke::new(2.0, theme::accent()))
             } else if over {
-                (34, Stroke::new(1.5, theme::TEXT_DIM))
+                (34, Stroke::new(1.5, theme::text_dim()))
             } else {
                 (16, Stroke::new(1.0, Color32::from_rgb(0x6a, 0x5f, 0x48)))
             };
@@ -179,7 +179,7 @@ impl Canvas {
             } else {
                 vec![name, short, tiny]
             };
-            label(board.left_top(), board.width(), &forms, if hot { theme::ACCENT } else if over { theme::TEXT } else { theme::TEXT_DIM });
+            label(board.left_top(), board.width(), &forms, if hot { theme::accent() } else if over { theme::text() } else { theme::text_dim() });
             for s in self.doc.shapes.iter().filter(|s| s.sheet as usize == j && self.doc.layers.get(s.layer as usize).is_none_or(|l| l.visible)) {
                 let pts: Vec<Pos2> = geom::flatten(&s.c, 0.5 / view.zoom as f64).into_iter().map(|p| view.to_screen(pt(p.x + o.x, p.y + o.y))).collect();
                 let col = self.doc.layers.get(s.layer as usize).map(|l| hex(&l.color)).unwrap_or(Color32::from_rgb(0xd7, 0xda, 0xe0));

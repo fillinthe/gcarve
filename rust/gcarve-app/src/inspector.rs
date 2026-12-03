@@ -20,7 +20,7 @@ pub fn inspector(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Op
     ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
     ui.horizontal(|ui| {
         let tabs = [i18n::t("Properties"), i18n::t("Layers"), if warnings.is_empty() { i18n::t("Toolpaths") } else { i18n::t("Toolpaths ⚠") }];
-        let accents = [theme::MODE_DESIGN, theme::GROUP_SETUP, theme::MODE_TOOLPATHS];
+        let accents = [theme::mode_design(), theme::group_setup(), theme::mode_toolpaths()];
         for (i, t) in tabs.iter().enumerate() {
             if theme::tab(ui, sh.side_tab == i, t, accents[i]).clicked() {
                 sh.side_tab = i;
@@ -37,7 +37,7 @@ pub fn inspector(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Op
     egui::Panel::bottom("insp-actions").frame(egui::Frame::new().inner_margin(10)).show(ui, |ui| {
         ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
         if !warnings.is_empty() {
-            ui.add(egui::Label::new(RichText::new(format!("⚠ {}", warnings.iter().map(|w| i18n::msg(w)).collect::<Vec<_>>().join("\n"))).size(12.0).color(theme::WARNING)).wrap());
+            ui.add(egui::Label::new(RichText::new(format!("⚠ {}", warnings.iter().map(|w| i18n::msg(w)).collect::<Vec<_>>().join("\n"))).size(12.0).color(theme::warning())).wrap());
         }
         ui.horizontal(|ui| {
             let on = sh.op_sel.is_some_and(|i| i < canvas.doc.ops.len());
@@ -66,9 +66,9 @@ pub fn inspector(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Op
 
 /// Measure tool: the measured segment in full (points, distance, ΔX / ΔY, angle, midpoint)
 fn measure_panel(ui: &mut egui::Ui, canvas: &Canvas) {
-    ui.label(RichText::new(i18n::t("Measure")).family(crate::widgets::bold_family()).color(Color32::WHITE));
+    ui.label(RichText::new(i18n::t("Measure")).family(crate::widgets::bold_family()).color(theme::text_strong()));
     let Some((a, b)) = canvas.measure_seg else {
-        ui.add(egui::Label::new(RichText::new(i18n::t("Click two points on the drawing. It snaps to corners, midpoints, centers and edges, also with Snap off.")).color(theme::TEXT_DIM)).wrap());
+        ui.add(egui::Label::new(RichText::new(i18n::t("Click two points on the drawing. It snaps to corners, midpoints, centers and edges, also with Snap off.")).color(theme::text_dim())).wrap());
         return;
     };
     let d = &canvas.doc;
@@ -81,8 +81,8 @@ fn measure_panel(ui: &mut egui::Ui, canvas: &Canvas) {
     let done = canvas.measure.len() >= 2;
     egui::Grid::new("measure").num_columns(2).spacing([14.0, 5.0]).show(ui, |ui| {
         let mut row = |k: &str, v: String, strong: bool| {
-            ui.label(RichText::new(k).color(theme::TEXT_DIM));
-            ui.label(if strong { RichText::new(v).size(15.0).family(crate::widgets::bold_family()).color(Color32::WHITE) } else { RichText::new(v) });
+            ui.label(RichText::new(k).color(theme::text_dim()));
+            ui.label(if strong { RichText::new(v).size(15.0).family(crate::widgets::bold_family()).color(theme::text_strong()) } else { RichText::new(v) });
             ui.end_row();
         };
         row(i18n::t("Distance"), f(dx.hypot(dy)), true);
@@ -93,7 +93,7 @@ fn measure_panel(ui: &mut egui::Ui, canvas: &Canvas) {
         row(if done { i18n::t("End") } else { i18n::t("Pointer") }, format!("X {}  Y {}", f(b.x), f(b.y)), false);
         row(crate::i18n::t("Midpoint"), format!("X {}  Y {}", f((a.x + b.x) / 2.0), f((a.y + b.y) / 2.0)), false);
     });
-    ui.add(egui::Label::new(RichText::new(if done { i18n::t("Click again to start a new measurement · Esc clears it") } else { i18n::t("Click the second point") }).small().color(theme::TEXT_DIM)).wrap());
+    ui.add(egui::Label::new(RichText::new(if done { i18n::t("Click again to start a new measurement · Esc clears it") } else { i18n::t("Click the second point") }).small().color(theme::text_dim())).wrap());
 }
 
 fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
@@ -105,7 +105,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     }
     let sel = canvas.selection_count();
     let (uname, u, dec) = shell::unit(&canvas.doc);
-    ui.label(RichText::new(if sel > 0 { format!("{sel} selected") } else { i18n::t("Nothing selected").into() }).family(crate::widgets::bold_family()).color(Color32::WHITE));
+    ui.label(RichText::new(if sel > 0 { format!("{sel} selected") } else { i18n::t("Nothing selected").into() }).family(crate::widgets::bold_family()).color(theme::text_strong()));
     // X Y / W H fields with the unit badge
     let bounds = canvas.selection_size();
     let focused = sh.edit_focus;
@@ -135,7 +135,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
             ui.horizontal(|ui| {
                 for i in row {
                     let (label, key) = [("X", "x"), ("Y", "y"), ("W", "w"), ("H", "h")][i];
-                    ui.add_sized([14.0, 20.0], egui::Label::new(RichText::new(label).color(if sel > 0 { theme::TEXT } else { theme::TEXT_DISABLED })));
+                    ui.add_sized([14.0, 20.0], egui::Label::new(RichText::new(label).color(if sel > 0 { theme::text() } else { theme::text_disabled() })));
                     let id = ui.id().with(key);
                     let r = ui.push_id(id, |ui| theme::unit_field(ui, &mut sh.edit[i], uname, fw)).inner;
                     let picked = crate::units::suggest_variables(ui, &r, &mut sh.edit[i], &canvas.doc);
@@ -156,7 +156,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     let t = canvas.selected_text();
     if let Some(ti) = canvas.doc.texts.iter().find(|x| x.id == t) {
         ui.horizontal(|ui| {
-            icons::paint(ui, "text", egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 2.0), egui::vec2(16.0, 16.0)), 16.0, theme::TEXT.gamma_multiply(0.7));
+            icons::paint(ui, "text", egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 2.0), egui::vec2(16.0, 16.0)), 16.0, theme::text().gamma_multiply(0.7));
             ui.add_space(20.0);
             let style = format!("{}{}", if ti.bold { i18n::t(" Bold") } else { "" }, if ti.italic { i18n::t(" Italic") } else { "" });
             let line = format!("{}   {}{style} · {}", ti.text.replace('\n', " "), ti.family, crate::units::fmt(&canvas.doc, ti.height));
@@ -174,7 +174,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         ui.horizontal(|ui| {
             theme::checkbox(ui, &mut sh.lock_aspect, i18n::t("Keep proportions")).tip(i18n::t("Changing W also scales H (and the reverse)"));
             ui.add_space(8.0);
-            ui.label(RichText::new(i18n::t("Grows from")).color(theme::TEXT_DIM)).on_hover_text(i18n::t("Where a size change holds still: type a new W or H, or change a variable, and the shape grows away from this point. X and Y are read at this point too."));
+            ui.label(RichText::new(i18n::t("Grows from")).color(theme::text_dim())).on_hover_text(i18n::t("Where a size change holds still: type a new W or H, or change a variable, and the shape grows away from this point. X and Y are read at this point too."));
             let mut a = canvas.selection_anchor();
             if anchor_picker(ui, &mut a) {
                 canvas.set_selection_anchor(a);
@@ -184,7 +184,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     // exact rotation around the pivot (the frame's crosshair: drag it to turn around another point)
     if sel > 0 {
         ui.horizontal(|ui| {
-            ui.add_sized([44.0, 20.0], egui::Label::new(RichText::new(i18n::t("Rotate")).color(if sel > 0 { theme::TEXT } else { theme::TEXT_DISABLED })));
+            ui.add_sized([44.0, 20.0], egui::Label::new(RichText::new(i18n::t("Rotate")).color(if sel > 0 { theme::text() } else { theme::text_disabled() })));
             let r = theme::unit_field(ui, &mut sh.rot_text, "°", 70.0).tip(i18n::t("Angle in degrees; Enter turns counter-clockwise. Drag the round handle above the selection to rotate by hand (Shift = 15° steps)."));
             let deg = sh.rot_text.trim().trim_end_matches('°').trim().parse::<f64>().ok().filter(|d| d.is_finite());
             let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
@@ -202,7 +202,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     // ARRANGE / BOOLEAN command grids (CommandGroup.qml)
     let ops = canvas.doc.ops.len();
     let (cu, cr) = (canvas.doc.can_undo(), canvas.doc.can_redo());
-    for (label, ids, color) in [("ARRANGE", &shell::ARRANGE, theme::GROUP_ARRANGE), ("BOOLEAN", &shell::BOOLEAN, theme::GROUP_BOOLEAN)] {
+    for (label, ids, color) in [("ARRANGE", &shell::ARRANGE, theme::group_arrange()), ("BOOLEAN", &shell::BOOLEAN, theme::group_boolean())] {
         let tiles: Vec<Tile> = ids.iter().map(|id| {
             let (icon, text, tip) = shell::def(id);
             Tile { id: id.to_string(), icon, text, tip: tip.to_string(), tint: color, on: shell::enabled(id, sel, ops, cu, cr), why: "" }
@@ -218,7 +218,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     theme::hline(ui);
     ui.add_space(2.0);
     ui.horizontal(|ui| {
-        ui.label(RichText::new(i18n::t("Board")).family(crate::widgets::bold_family()).color(Color32::WHITE));
+        ui.label(RichText::new(i18n::t("Board")).family(crate::widgets::bold_family()).color(theme::text_strong()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if IconButton::new("edit").tip(i18n::t("Board / job setup")).show(ui).clicked() {
                 sh.push("board");
@@ -228,11 +228,11 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     ui.add(egui::Label::new(RichText::new(shell::board_summary(&canvas.doc)).size(12.0)).wrap());
     let binds = board_bindings(&canvas.doc);
     if !binds.is_empty() {
-        ui.add(egui::Label::new(RichText::new(binds).size(11.0).italics().color(theme::ACCENT)).wrap());
+        ui.add(egui::Label::new(RichText::new(binds).size(11.0).italics().color(theme::accent())).wrap());
     }
     let feeds = shell::feeds_summary(&canvas.doc);
     if !feeds.is_empty() {
-        ui.add(egui::Label::new(RichText::new(feeds).size(11.0).color(theme::TEXT.gamma_multiply(0.65))).wrap());
+        ui.add(egui::Label::new(RichText::new(feeds).size(11.0).color(theme::text().gamma_multiply(0.65))).wrap());
     }
 }
 
@@ -253,9 +253,9 @@ fn next_step(ui: &mut egui::Ui, sh: &mut Shell, canvas: &Canvas) {
     } else {
         (i18n::t("Toolpaths are set: watch the cut, then export the G-code."), &[(i18n::t("Simulate"), "mode:Simulate"), (i18n::t("Export…"), "export")])
     };
-    egui::Frame::new().fill(theme::FIELD).corner_radius(6).inner_margin(10).show(ui, |ui| {
+    egui::Frame::new().fill(theme::field()).corner_radius(6).inner_margin(10).show(ui, |ui| {
         ui.set_width(ui.available_width());
-        ui.label(RichText::new(i18n::t("Next")).size(10.0).family(crate::widgets::bold_family()).color(theme::ACCENT));
+        ui.label(RichText::new(i18n::t("Next")).size(10.0).family(crate::widgets::bold_family()).color(theme::accent()));
         ui.add(egui::Label::new(RichText::new(text).size(12.0)).wrap());
         ui.horizontal(|ui| {
             for (label, cmd) in buttons {
@@ -267,7 +267,7 @@ fn next_step(ui: &mut egui::Ui, sh: &mut Shell, canvas: &Canvas) {
         // a blank board stops most first visitors: a finished project to change is an easier start
         if doc.shapes.is_empty() && !sh.start_card {
             ui.add_space(6.0);
-            ui.label(RichText::new(i18n::t("Or start from a ready project:")).size(12.0).color(theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Or start from a ready project:")).size(12.0).color(theme::text_dim()));
             starter_buttons(ui, sh);
         }
     });
@@ -277,10 +277,10 @@ fn next_step(ui: &mut egui::Ui, sh: &mut Shell, canvas: &Canvas) {
 fn tour_card(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Document) {
     let steps = sh.tour.steps(doc);
     let first = steps.iter().position(|s| !s.4);
-    egui::Frame::new().fill(theme::FIELD).corner_radius(6).inner_margin(10).show(ui, |ui| {
+    egui::Frame::new().fill(theme::field()).corner_radius(6).inner_margin(10).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.horizontal(|ui| {
-            ui.label(RichText::new(i18n::tf("GETTING STARTED  {n} / 5", &[("n", &steps.iter().filter(|s| s.4).count())])).size(10.0).family(crate::widgets::bold_family()).color(theme::ACCENT));
+            ui.label(RichText::new(i18n::tf("GETTING STARTED  {n} / 5", &[("n", &steps.iter().filter(|s| s.4).count())])).size(10.0).family(crate::widgets::bold_family()).color(theme::accent()));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 // at the top where people look first; stays hidden for good (tour.json), Help › Getting Started brings it back
                 if ui.small_button(i18n::t("Skip the guide")).on_hover_text(i18n::t("Hides it for good. Help › Getting Started Guide shows it again")).clicked() {
@@ -290,13 +290,13 @@ fn tour_card(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Doc
         });
         for (i, (title, hint, cmd, button, done)) in steps.iter().enumerate() {
             ui.add_space(4.0);
-            let (mark, color) = if *done { ("✓", theme::ACCENT) } else { ("○", theme::TEXT_DIM) };
+            let (mark, color) = if *done { ("✓", theme::accent()) } else { ("○", theme::text_dim()) };
             ui.horizontal(|ui| {
                 ui.label(RichText::new(mark).color(color));
-                ui.label(RichText::new(*title).size(13.0).color(if *done { theme::TEXT_DIM } else { theme::TEXT }));
+                ui.label(RichText::new(*title).size(13.0).color(if *done { theme::text_dim() } else { theme::text() }));
             });
             if first == Some(i) {
-                ui.add(egui::Label::new(RichText::new(*hint).size(12.0).color(theme::TEXT_DIM)).wrap());
+                ui.add(egui::Label::new(RichText::new(*hint).size(12.0).color(theme::text_dim())).wrap());
                 ui.horizontal(|ui| {
                     if ui.button(*button).clicked() {
                         sh.push(*cmd);
@@ -306,7 +306,7 @@ fn tour_card(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Doc
                     }
                 });
                 if i == 0 && !sh.start_card {
-                    ui.label(RichText::new(i18n::t("Or start from a ready project:")).size(12.0).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(i18n::t("Or start from a ready project:")).size(12.0).color(theme::text_dim()));
                     starter_buttons(ui, sh);
                 }
             }
@@ -371,7 +371,7 @@ fn tile_grid(ui: &mut egui::Ui, sh: &mut Shell, tiles: &[Tile]) {
 
 fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     ui.horizontal(|ui| {
-        ui.label(RichText::new(i18n::t("Layers")).family(crate::widgets::bold_family()).color(Color32::WHITE));
+        ui.label(RichText::new(i18n::t("Layers")).family(crate::widgets::bold_family()).color(theme::text_strong()));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             if ui.add_enabled_ui(canvas.doc.layers.len() > 1, |ui| IconButton::new("remove").tip(i18n::t("Remove active layer")).show(ui)).inner.clicked() {
                 sh.push("layer:remove");
@@ -399,7 +399,7 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     for (i, l) in canvas.doc.layers.iter().enumerate() {
         let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 28.0), egui::Sense::click());
         let on = active == i as i32;
-        let fill = if on { theme::ACCENT } else if resp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT };
+        let fill = if on { theme::accent() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
         ui.painter().rect_filled(rect, 4.0, fill);
         if resp.double_clicked() {
             acts.push(Act::Select(i)); // Qt selectLayerShapes
@@ -418,7 +418,7 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         // name: edited in a buffer, renamed (one undo step) when the field loses focus
         let id = row.id().with(("layer-name", i));
         let mut name = row.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| l.name.clone());
-        let r = row.add(egui::TextEdit::singleline(&mut name).id(id.with("edit")).frame(egui::Frame::NONE).font(theme::font(12.0)).desired_width(w - 190.0).text_color(if on { Color32::WHITE } else { theme::TEXT }));
+        let r = row.add(egui::TextEdit::singleline(&mut name).id(id.with("edit")).frame(egui::Frame::NONE).font(theme::font(12.0)).desired_width(w - 190.0).text_color(if on { Color32::WHITE } else { theme::text() }));
         if r.gained_focus() {
             acts.push(Act::Active(i));
         }
@@ -446,7 +446,7 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                     ui.close();
                 }
                 if l.keep_out {
-                    ui.label(RichText::new(i18n::t("How tall the clamps are")).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(i18n::t("How tall the clamps are")).small().color(theme::text_dim()));
                     for h in [0.5, 1.0, 2.0, 3.0] {
                         let mut on = (if l.clamp_height > 0.0 { l.clamp_height } else { 1.0 } - h).abs() < 1e-6;
                         if crate::widgets::menu_check(ui, &format!("{h} in above the board"), "", &mut on).on_hover_text(i18n::t("The export check counts the bit holder's width, not just the bit, below this height")).clicked() {
@@ -456,7 +456,7 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                     }
                 }
                 crate::widgets::menu_separator(ui);
-                ui.label(RichText::new(i18n::t("Toolpath for the whole layer")).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Toolpath for the whole layer")).small().color(theme::text_dim()));
                 for (k, kind) in KIND_TYPES.iter().enumerate() {
                     if *kind == OpType::Relief {
                         continue;
@@ -471,13 +471,13 @@ fn layers(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                 sh.push(format!("layersel:{i}"));
             }
             if l.keep_out {
-                row.label(RichText::new(i18n::t("keep out")).size(11.0).color(theme::DANGER)).tip(i18n::t("Clamps / screws: export warns when a toolpath comes down near these shapes"));
+                row.label(RichText::new(i18n::t("keep out")).size(11.0).color(theme::danger())).tip(i18n::t("Clamps / screws: export warns when a toolpath comes down near these shapes"));
             }
             let tps = canvas.doc.ops.iter().filter(|o| o.layer_scope == i as i32).count();
             if tps > 0 {
-                row.label(RichText::new(format!("{tps} tp")).size(11.0).color(theme::MODE_TOOLPATHS)).tip(format!("{tps} toolpath(s) cover this whole layer"));
+                row.label(RichText::new(format!("{tps} tp")).size(11.0).color(theme::mode_toolpaths())).tip(format!("{tps} toolpath(s) cover this whole layer"));
             }
-            row.label(RichText::new(counts[i].to_string()).size(11.0).color(theme::TEXT.gamma_multiply(0.5)));
+            row.label(RichText::new(counts[i].to_string()).size(11.0).color(theme::text().gamma_multiply(0.5)));
         });
     }
     ui.spacing_mut().item_spacing.y = 8.0;
@@ -520,7 +520,7 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
     let doc = &canvas.doc;
     let mut acts = Vec::new();
     // NEW TOOLPATH / SETUP tiles (Main.qml, same CommandGroup grid as ARRANGE / BOOLEAN; was the Toolpaths-mode rail)
-    section(ui, i18n::t("NEW TOOLPATH"), theme::MODE_TOOLPATHS);
+    section(ui, i18n::t("NEW TOOLPATH"), theme::mode_toolpaths());
     let kinds: Vec<Tile> = shell::KINDS.iter().take(KIND_TYPES.len()).enumerate().map(|(i, (name, icon, tip))| {
         let relief = i == 7;
         let on = if relief { !doc.reliefs.is_empty() } else { !doc.shapes.is_empty() }; // nothing selected: the dialog asks for shapes
@@ -528,19 +528,19 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
     }).collect();
     tile_grid(ui, sh, &kinds);
     ui.add_space(6.0);
-    section(ui, i18n::t("SETUP"), theme::GROUP_SETUP);
+    section(ui, i18n::t("SETUP"), theme::group_setup());
     let setup: Vec<Tile> = ["tools", "machine", "posts", "board"].iter().map(|id| {
         let (icon, text, tip) = shell::def(id);
-        Tile { id: id.to_string(), icon, text, tip: tip.to_string(), tint: theme::GROUP_SETUP, on: true, why: "" }
+        Tile { id: id.to_string(), icon, text, tip: tip.to_string(), tint: theme::group_setup(), on: true, why: "" }
     }).collect();
     tile_grid(ui, sh, &setup);
     ui.add_space(6.0);
-    section(ui, i18n::t("TOOLPATHS"), theme::TEXT_DIM);
+    section(ui, i18n::t("TOOLPATHS"), theme::text_dim());
     let old = canvas.paths_old;
     if doc.ops.is_empty() {
         ui.add_space(20.0);
         ui.vertical_centered(|ui| {
-            ui.add(egui::Label::new(RichText::new(i18n::t("Select shapes, then pick a toolpath type above.")).color(theme::TEXT.gamma_multiply(0.6))).wrap());
+            ui.add(egui::Label::new(RichText::new(i18n::t("Select shapes, then pick a toolpath type above.")).color(theme::text().gamma_multiply(0.6))).wrap());
         });
     }
     // what each toolpath cuts on every sheet, and on which layers (worked out again only when the document changes)
@@ -623,7 +623,7 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
     };
     if !sh.op_multi.is_empty() && sh.new_folder.is_none() {
         ui.horizontal(|ui| {
-            ui.label(RichText::new(format!("{} picked", sh.op_multi.len())).size(11.0).color(theme::TEXT_DIM));
+            ui.label(RichText::new(format!("{} picked", sh.op_multi.len())).size(11.0).color(theme::text_dim()));
             if ui.small_button(i18n::t("Group…")).tip(i18n::t("Put the picked toolpaths in a new folder")).clicked() {
                 sh.new_folder = Some(String::new());
             }
@@ -669,7 +669,7 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
     let filtered = sh.tp_this_sheet || sh.tp_layer >= 0;
     if filtered && heads.iter().all(|h| h.1.is_empty()) && !doc.ops.is_empty() {
         ui.add_space(8.0);
-        ui.label(RichText::new(i18n::t("No toolpath matches these filters.")).color(theme::TEXT_DIM));
+        ui.label(RichText::new(i18n::t("No toolpath matches these filters.")).color(theme::text_dim()));
     }
     ui.spacing_mut().item_spacing.y = 0.0;
     for (head, ops) in &heads {
@@ -681,7 +681,7 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
             if let Some(tool) = doc.tools.get(*t) {
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&tool.name).size(11.0).family(crate::widgets::bold_family()).color(theme::TEXT));
+                    ui.label(RichText::new(&tool.name).size(11.0).family(crate::widgets::bold_family()).color(theme::text()));
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let mut v = tool.slot;
                         let r = ui.add(egui::DragValue::new(&mut v).range(0..=99).prefix("T").custom_formatter(|n, _| if n < 1.0 { "–".into() } else { format!("{n:.0}") }))
@@ -707,15 +707,15 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
             let drop_here = folder.is_some() && hresp.dnd_hover_payload::<usize>().is_some();
             let here = matches!(head, Head::Sheet(j) if *j == active);
             let p = ui.painter();
-            p.rect_filled(hr, 4.0, if drop_here { theme::ACCENT.gamma_multiply(0.35) } else if hresp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT });
-            icons::paint(ui, if shut { "chevron-right" } else { "chevron-down" }, egui::Rect::from_min_size(hr.left_top() + egui::vec2(4.0, 5.0), egui::vec2(14.0, 14.0)), 14.0, theme::TEXT_DIM);
+            p.rect_filled(hr, 4.0, if drop_here { theme::accent().gamma_multiply(0.35) } else if hresp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT });
+            icons::paint(ui, if shut { "chevron-right" } else { "chevron-down" }, egui::Rect::from_min_size(hr.left_top() + egui::vec2(4.0, 5.0), egui::vec2(14.0, 14.0)), 14.0, theme::text_dim());
             let title = match head {
                 Head::Folder(n) if n.is_empty() => i18n::t("Not in a folder").to_string(),
                 Head::Folder(n) => n.clone(),
                 Head::Sheet(j) => format!("{}{}", crate::shell::sheet_name(doc, *j), if here { i18n::t("  ·  this sheet") } else { "" }),
                 _ => i18n::t("Cutting nothing yet").into(),
             };
-            ui.painter().text(hr.left_center() + egui::vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, format!("{title}  ({})", ops.len()), theme::font(12.0), if here { theme::ACCENT } else { theme::TEXT });
+            ui.painter().text(hr.left_center() + egui::vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, format!("{title}  ({})", ops.len()), theme::font(12.0), if here { theme::accent() } else { theme::text() });
             if let (Some(f), Some(i)) = (&folder, hresp.dnd_release_payload::<usize>()) {
                 acts.push(TpAct::Group(*i, f.clone()));
             }
@@ -772,12 +772,12 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
             None => i18n::tf("This sheet: about {t}", &[("t", &t)]),
         };
         ui.add_space(4.0);
-        ui.label(RichText::new(line).size(11.0).color(theme::TEXT_DIM)).tip(i18n::t("Machine time estimate. Set a board price and shop rate in Job Setup to see the cost."));
+        ui.label(RichText::new(line).size(11.0).color(theme::text_dim())).tip(i18n::t("Machine time estimate. Set a board price and shop rate in Job Setup to see the cost."));
     }
     // a new folder at the end of the folder list (the dropdown row has no room)
     if sh.tp_group == VIEW_FOLDERS && !doc.ops.is_empty() && sh.new_folder.is_none() {
         ui.add_space(6.0);
-        if ui.add(egui::Label::new(RichText::new(i18n::t("+ New folder")).size(12.0).color(theme::ACCENT)).sense(egui::Sense::click())).tip(i18n::t("A new, empty folder: then drag toolpaths onto it")).clicked() {
+        if ui.add(egui::Label::new(RichText::new(i18n::t("+ New folder")).size(12.0).color(theme::accent())).sense(egui::Sense::click())).tip(i18n::t("A new, empty folder: then drag toolpaths onto it")).clicked() {
             sh.new_folder = Some(String::new());
             sh.op_multi.clear();
         }
@@ -965,7 +965,7 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
     resp.dnd_set_drag_payload(i); // drag a row onto a folder (or a row in one) to move it there
     let dropped = resp.dnd_release_payload::<usize>().map(|p| *p);
     let on = sh.op_sel == Some(i) || sh.op_multi.contains(&i);
-    let fill = if on { theme::ACCENT } else if resp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT };
+    let fill = if on { theme::accent() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
     let p = ui.painter();
     p.rect_filled(rect, 4.0, fill);
     p.rect_filled(egui::Rect::from_min_max(rect.left_top() + egui::vec2(3.0, 3.0), egui::pos2(rect.left() + 6.0, rect.bottom() - 3.0)), 1.5, col);
@@ -973,7 +973,7 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
     let alpha = if !here { 0.4 } else if op.visible { 1.0 } else { 0.55 };
     let icon_col = if on { Color32::WHITE } else { col };
     icons::paint(ui, shell::KINDS[k].1, egui::Rect::from_min_size(rect.left_top() + egui::vec2(12.0, 10.0), egui::vec2(16.0, 16.0)), 16.0, icon_col.gamma_multiply(alpha));
-    let tc = if on { Color32::WHITE } else { theme::TEXT }.gamma_multiply(alpha);
+    let tc = if on { Color32::WHITE } else { theme::text() }.gamma_multiply(alpha);
     let tx = rect.left() + 34.0;
     let p = ui.painter_at(egui::Rect::from_min_max(rect.left_top(), egui::pos2(rect.right() - 30.0, rect.bottom())));
     p.text(egui::pos2(tx, rect.top() + 4.0), egui::Align2::LEFT_TOP, format!("{}  ·  {side}", op.name), theme::font(12.0), tc);
@@ -983,7 +983,7 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
         // from before the last edit: faded until the toolpaths are worked out again
         let g = p.layout_no_wrap(t, theme::font(11.0), tc.gamma_multiply(if old { 0.3 } else { 0.6 }));
         let at = egui::pos2(rect.right() - 34.0 - g.size().x, rect.top() + 5.0);
-        p.rect_filled(egui::Rect::from_min_size(at - egui::vec2(6.0, 1.0), g.size() + egui::vec2(6.0, 2.0)), 0.0, if on { theme::ACCENT } else if resp.hovered() { theme::ROW_HOVER } else { theme::PANEL });
+        p.rect_filled(egui::Rect::from_min_size(at - egui::vec2(6.0, 1.0), g.size() + egui::vec2(6.0, 2.0)), 0.0, if on { theme::accent() } else if resp.hovered() { theme::row_hover() } else { theme::panel() });
         p.galley(at, g, tc);
     }
     // where it cuts, when that is not simply its picked shapes on every sheet
@@ -993,7 +993,8 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
         (s, _) if s >= 0 => i18n::tf("{sheet} only  ·  ", &[("sheet", &crate::shell::sheet_name(doc, s as usize))]),
         _ => String::new(),
     };
-    let info = if here || used.len() < 2 { format!("{place}{tool}  ·  {info}") } else { format!("not on this sheet  ·  {place}{tool}") };
+    // the depth before the bit: a long bit name cut it off (UX review 2026-11-27)
+    let info = if here || used.len() < 2 { format!("{place}{info}  ·  {tool}") } else { format!("not on this sheet  ·  {place}{tool}") };
     let mut info_right = rect.right() - 34.0;
     // sheet column: the sheets it cuts on, this one in the accent colour ("all" when every sheet)
     if used.len() > 1 {
@@ -1002,18 +1003,19 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
         let mut job = egui::text::LayoutJob::default();
         let fmt = |c: Color32| egui::TextFormat { font_id: font.clone(), color: c, ..Default::default() };
         if on.is_empty() {
-            job.append(i18n::t("no sheet"), 0.0, fmt(theme::ORANGE));
+            job.append(i18n::t("no sheet"), 0.0, fmt(theme::orange()));
         } else if on.len() == used.len() && on.len() > 3 {
-            job.append(&format!("all {}", on.len()), 0.0, fmt(if sh.op_sel == Some(i) { Color32::WHITE } else { theme::ACCENT }));
+            job.append(&format!("all {}", on.len()), 0.0, fmt(if sh.op_sel == Some(i) { Color32::WHITE } else { theme::accent() }));
         } else {
             for (k, j) in on.iter().enumerate() {
-                let c = if *j == active { if sh.op_sel == Some(i) { Color32::WHITE } else { theme::ACCENT } } else { tc.gamma_multiply(0.6) };
-                job.append(&format!("{}{}", if k > 0 { " " } else { "" }, j + 1), 0.0, fmt(c));
+                let c = if *j == active { if sh.op_sel == Some(i) { Color32::WHITE } else { theme::accent() } } else { tc.gamma_multiply(0.6) };
+                let word = if k > 0 { " " } else if on.len() == 1 { i18n::t("sheet ") } else { i18n::t("sheets ") }; // a bare "1" read as a count
+                job.append(&format!("{word}{}", j + 1), 0.0, fmt(c));
             }
         }
         let g = ui.painter().layout_job(job);
         let at = egui::pos2(rect.right() - 34.0 - g.size().x, rect.top() + 20.0);
-        let bg = if sh.op_sel == Some(i) || sh.op_multi.contains(&i) { theme::ACCENT } else if resp.hovered() { theme::ROW_HOVER } else { theme::PANEL };
+        let bg = if sh.op_sel == Some(i) || sh.op_multi.contains(&i) { theme::accent() } else if resp.hovered() { theme::row_hover() } else { theme::panel() };
         ui.painter().rect_filled(egui::Rect::from_min_size(at - egui::vec2(6.0, 1.0), g.size() + egui::vec2(6.0, 2.0)), 0.0, bg);
         ui.painter().galley(at, g, tc);
         info_right = at.x - 10.0;
@@ -1076,7 +1078,7 @@ fn op_row(ui: &mut egui::Ui, sh: &mut Shell, doc: &gcarve_core::document::Docume
             }
         }
         crate::widgets::menu_separator(ui);
-        ui.label(RichText::new(i18n::t("Folder")).small().color(theme::TEXT_DIM));
+        ui.label(RichText::new(i18n::t("Folder")).small().color(theme::text_dim()));
         for g in groups.iter().map(String::as_str).chain([""]) {
             let label = if g.is_empty() { i18n::t("No folder") } else { g };
             if ui.radio(op.op_group == g, label).clicked() {
@@ -1148,14 +1150,14 @@ mod usage_tests {
 fn anchor_picker(ui: &mut egui::Ui, value: &mut i32) -> bool {
     let (rect, _) = ui.allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
     let p = ui.painter();
-    p.rect(rect.shrink(4.0), 3.0, theme::FIELD, egui::Stroke::new(1.0, theme::BORDER_STRONG), egui::StrokeKind::Inside);
+    p.rect(rect.shrink(4.0), 3.0, theme::field(), egui::Stroke::new(1.0, theme::border_strong()), egui::StrokeKind::Inside);
     let mut changed = false;
     for a in 0..9 {
         let (fx, fy) = gcarve_core::document::anchor_frac(a);
         let c = egui::pos2(rect.left() + 8.0 + fx as f32 * (rect.width() - 16.0), rect.bottom() - 8.0 - fy as f32 * (rect.height() - 16.0));
         let r = ui.interact(egui::Rect::from_center_size(c, egui::vec2(13.0, 13.0)), ui.id().with(("anchor", a)), egui::Sense::click()).on_hover_text(format!("Grow from the {}", gcarve_core::document::ANCHOR_NAMES[a as usize]));
         let on = *value == a;
-        p.circle_filled(c, if on { 4.5 } else { 2.5 }, if on { theme::ACCENT } else if r.hovered() { theme::TEXT } else { theme::TEXT_DIM });
+        p.circle_filled(c, if on { 4.5 } else { 2.5 }, if on { theme::accent() } else if r.hovered() { theme::text() } else { theme::text_dim() });
         if r.clicked() {
             *value = a;
             changed = true;

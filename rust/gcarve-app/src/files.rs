@@ -720,6 +720,10 @@ pub fn load(doc: &mut Document, name: &str, bytes: &[u8]) -> Loaded {
                 r.note = r.note.replacen("DXF", "DWG", 1); // read through its DXF form
             }
             if r.contours.is_empty() && r.texts.is_empty() {
+                // an SVG that only wraps a picture (error log 2026-11-29): say what to do with it
+                if ext == "svg" && r.note.contains("use/image") {
+                    return Loaded::Error(crate::i18n::t("This SVG holds only a picture, no lines to cut. Open the picture itself and use Vectors › Create › Trace Image…, or put it under the drawing with View › Picture to Draw Over….").to_string());
+                }
                 return Loaded::Error(crate::i18n::tf("Nothing to import. {note}", &[("note", &r.note)]));
             }
             doc.checkpoint();
@@ -1081,5 +1085,19 @@ mod bom_tests {
         let tools = crate::toollib::import(&String::from_utf8_lossy(&super::without_bom(with_bom))).unwrap();
         assert_eq!(tools.len(), 1);
         assert_eq!(super::without_bom(lib.to_vec()), lib.to_vec(), "files without one are untouched");
+    }
+}
+
+#[cfg(test)]
+mod picture_svg_tests {
+    /// an SVG that only wraps a picture says what to do with it (error log 2026-11-29)
+    #[test]
+    fn an_svg_holding_only_a_picture_says_how_to_use_it() {
+        let svg = br#"<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><image href="data:image/png;base64,AAAA" width="100" height="100"/></svg>"#;
+        let mut d = gcarve_core::document::Document::default();
+        match super::load(&mut d, "logo.svg", svg) {
+            super::Loaded::Error(e) => assert!(e.contains("only a picture"), "{e}"),
+            _ => panic!("expected an error"),
+        }
     }
 }

@@ -48,14 +48,14 @@ pub fn strip(ui: &mut egui::Ui, labels: &[(String, bool)], cur: usize) -> Option
         ui.spacing_mut().item_spacing.x = 2.0;
         for (i, (name, dirty)) in labels.iter().enumerate() {
             let text = format!("{}{name}", if *dirty { "• " } else { "" });
-            let galley = ui.painter().layout_no_wrap(text, theme::font(12.0), theme::TEXT);
+            let galley = ui.painter().layout_no_wrap(text, theme::font(12.0), theme::text());
             let w = (galley.size().x + 44.0).min(220.0);
             let (r, resp) = ui.allocate_exact_size(egui::vec2(w, 26.0), egui::Sense::click());
             let on = i == cur;
-            let fill = if on { theme::canvas_bg() } else if resp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT };
+            let fill = if on { theme::canvas_bg() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
             ui.painter().rect_filled(r, 5.0, fill);
             let clip = egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 26.0, r.bottom()));
-            ui.painter().with_clip_rect(clip).galley(egui::pos2(r.left() + 10.0, r.center().y - galley.size().y / 2.0), galley, if on { theme::TEXT } else { theme::TEXT.gamma_multiply(0.7) });
+            ui.painter().with_clip_rect(clip).galley(egui::pos2(r.left() + 10.0, r.center().y - galley.size().y / 2.0), galley, if on { theme::text() } else { theme::text().gamma_multiply(0.7) });
             let x = egui::Rect::from_center_size(egui::pos2(r.right() - 13.0, r.center().y), egui::vec2(18.0, 18.0));
             let mut c = ui.new_child(egui::UiBuilder::new().max_rect(x).layout(egui::Layout::centered_and_justified(egui::Direction::LeftToRight)));
             if IconButton::new("remove").size(11.0).padding(3.0).tip(i18n::t("Close (⌘W)")).show(&mut c).clicked() || resp.middle_clicked() {

@@ -17,7 +17,8 @@ pub fn bold(size: f32) -> FontId {
 }
 
 fn galley(ui: &Ui, text: &str, f: FontId) -> std::sync::Arc<egui::Galley> {
-    ui.painter().layout_no_wrap(text.to_owned(), f, TEXT)
+    // no colour of its own: the colour given when it is painted counts (white on a blue button, grey when disabled)
+    ui.painter().layout_no_wrap(text.to_owned(), f, Color32::PLACEHOLDER)
 }
 
 // ---- Dialog -------------------------------------------------------------------------------------------------------
@@ -86,9 +87,9 @@ impl<'o> Dialog<'o> {
         // a dialog that can be closed always shows a × in its title bar (a modeless one has no Esc and maybe no footer)
         let closable = open.is_some();
         let frame = if dock.is_some() {
-            egui::Frame::new().fill(PANEL).stroke(Stroke::new(1.0, BORDER))
+            egui::Frame::new().fill(panel()).stroke(Stroke::new(1.0, border()))
         } else {
-            egui::Frame::new().fill(PANEL).corner_radius(10).stroke(Stroke::new(1.0, BORDER_STRONG)).shadow(ctx.global_style().visuals.window_shadow)
+            egui::Frame::new().fill(panel()).corner_radius(10).stroke(Stroke::new(1.0, border_strong())).shadow(ctx.global_style().visuals.window_shadow)
         };
         let title2 = title.clone();
         let body = |ui: &mut Ui| {
@@ -137,16 +138,16 @@ impl<'o> Dialog<'o> {
                     r
                 });
                 let w = ui.min_rect().width();
-                let g = ui.painter().layout_no_wrap(title2, bold(FONT_SIZE + 3.0), TEXT);
-                ui.painter().galley(pos2(top.x + 20.0, top.y + 23.0 - g.size().y / 2.0), g, TEXT);
+                let g = ui.painter().layout_no_wrap(title2, bold(FONT_SIZE + 3.0), crate::theme::text());
+                ui.painter().galley(pos2(top.x + 20.0, top.y + 23.0 - g.size().y / 2.0), g, crate::theme::text());
                 if closable {
                     let x = Rect::from_center_size(pos2(top.x + w - 25.0, top.y + 23.0), vec2(28.0, 28.0));
                     let resp = ui.interact(x, id.with("close×"), Sense::click()).on_hover_text(crate::i18n::t("Close"));
                     if resp.hovered() {
-                        ui.painter().rect_filled(x, 6.0, RAISED);
+                        ui.painter().rect_filled(x, 6.0, raised());
                     }
                     let (c, r) = (x.center(), 5.0);
-                    let col = if resp.hovered() { TEXT } else { TEXT_DIM };
+                    let col = if resp.hovered() { crate::theme::text() } else { text_dim() };
                     for d in [vec2(r, r), vec2(r, -r)] {
                         ui.painter().line_segment([c - d, c + d], Stroke::new(1.6, col));
                     }
@@ -154,7 +155,7 @@ impl<'o> Dialog<'o> {
                         closed.set(true);
                     }
                 }
-                ui.painter().rect_filled(Rect::from_min_size(pos2(top.x + 1.0, top.y + 45.0), vec2(w - 2.0, 1.0)), 0.0, BORDER);
+                ui.painter().rect_filled(Rect::from_min_size(pos2(top.x + 1.0, top.y + 45.0), vec2(w - 2.0, 1.0)), 0.0, border());
                 r.inner
             })
             .inner
@@ -194,8 +195,8 @@ pub fn buttons(ui: &mut Ui, list: &[(&str, bool)]) -> Option<usize> {
     if at.y + CONTROL_HEIGHT > clip.bottom() + 0.5 && clip.height() > 3.0 * CONTROL_HEIGHT {
         ui.allocate_exact_size(vec2(1.0, CONTROL_HEIGHT), Sense::hover());
         let strip = Rect::from_min_max(pos2(clip.left(), clip.bottom() - CONTROL_HEIGHT - 12.0), clip.right_bottom());
-        ui.painter().rect_filled(strip, 0.0, PANEL);
-        ui.painter().hline(strip.x_range(), strip.top(), Stroke::new(1.0, BORDER));
+        ui.painter().rect_filled(strip, 0.0, panel());
+        ui.painter().hline(strip.x_range(), strip.top(), Stroke::new(1.0, border()));
         let mut pinned = ui.new_child(egui::UiBuilder::new().max_rect(Rect::from_min_max(pos2(at.x, strip.top() + 8.0), pos2(right, clip.bottom()))));
         return button_row_to(&mut pinned, list, 84.0, right);
     }
@@ -254,7 +255,7 @@ pub fn close_button(ui: &mut Ui) -> bool {
 
 /// style/Popup.qml frame: panel, radius 8, strong border, 12 px padding
 pub fn popup_frame() -> egui::Frame {
-    egui::Frame::new().fill(PANEL).corner_radius(RADIUS + 2).stroke(Stroke::new(1.0, BORDER_STRONG)).inner_margin(12).shadow(egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(90) })
+    egui::Frame::new().fill(panel()).corner_radius(RADIUS + 2).stroke(Stroke::new(1.0, border_strong())).inner_margin(12).shadow(egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(90) })
 }
 
 /// style/ItemDelegate.qml row: full-width, radius 5, accent when selected (white text), raised on hover; returns the
@@ -272,7 +273,7 @@ pub fn list_row(ui: &mut Ui, selected: bool, add: impl FnOnce(&mut Ui)) -> Respo
     });
     let rect = inner.inner.response.rect;
     let r = ui.interact(rect, inner.response.id.with("row"), Sense::click());
-    let fill = if selected { ACCENT } else if r.hovered() { RAISED_HOVER } else { Color32::TRANSPARENT };
+    let fill = if selected { accent() } else if r.hovered() { raised_hover() } else { Color32::TRANSPARENT };
     ui.painter().set(bg, egui::epaint::RectShape::filled(rect, 5.0, fill));
     r
 }
@@ -328,21 +329,21 @@ impl Widget for Button {
         let on = ui.is_enabled();
         let (hov, down) = (resp.hovered() && on, resp.is_pointer_button_down_on() && on);
         let fill = if !on {
-            RAISED
+            raised()
         } else if self.primary {
-            if down { ACCENT_DOWN } else if hov { ACCENT_HOVER } else { ACCENT }
+            if down { accent_down() } else if hov { accent_hover() } else { accent() }
         } else if down {
-            RAISED_DOWN
+            raised_down()
         } else if hov {
-            RAISED_HOVER
+            raised_hover()
         } else if self.flat {
             Color32::TRANSPARENT
         } else {
-            RAISED
+            raised()
         };
-        let mut border = if self.flat && !hov { Stroke::NONE } else { Stroke::new(1.0, if resp.has_focus() { ACCENT } else if self.primary { ACCENT_HOVER } else { BORDER }) };
+        let mut border = if self.flat && !hov { Stroke::NONE } else { Stroke::new(1.0, if resp.has_focus() { accent() } else if self.primary { accent_hover() } else { border() }) };
         let mut fill = fill;
-        let mut col = if !on { TEXT_DISABLED } else if self.primary { Color32::WHITE } else { TEXT };
+        let mut col = if !on { text_disabled() } else if self.primary { Color32::WHITE } else { crate::theme::text() };
         if let (Some((c, solid)), true) = (self.tone, on) {
             let k = if down { 0.75 } else if hov { 0.9 } else { 1.0 };
             if solid {
@@ -402,7 +403,7 @@ pub fn focus_ring(ctx: &egui::Context) {
     if let Some(r) = ctx.read_response(id) {
         // text fields sense click + drag (buttons only click); frameless edits are shorter than a field
         if r.sense.senses_drag() && r.rect.height() >= CONTROL_HEIGHT - 4.0 {
-            ctx.layer_painter(r.layer_id).with_clip_rect(r.interact_rect.expand(1.0)).rect_stroke(r.rect, RADIUS - 1, Stroke::new(1.0, ACCENT), StrokeKind::Inside);
+            ctx.layer_painter(r.layer_id).with_clip_rect(r.interact_rect.expand(1.0)).rect_stroke(r.rect, RADIUS - 1, Stroke::new(1.0, accent()), StrokeKind::Inside);
         }
     }
 }
@@ -449,7 +450,7 @@ pub struct Combo {
 
 pub fn combo_box(id: impl std::hash::Hash + std::fmt::Debug) -> Combo {
     // a long choice (another language) is cut short in the closed box instead of widening it
-    Combo { inner: egui::ComboBox::from_id_salt(id).height(320.0).truncate().icon(|ui, rect, _v, _open| chevron(ui.painter(), rect, if ui.is_enabled() { TEXT_DIM } else { TEXT_DISABLED })), width: 100.0 }
+    Combo { inner: egui::ComboBox::from_id_salt(id).height(320.0).truncate().icon(|ui, rect, _v, _open| chevron(ui.painter(), rect, if ui.is_enabled() { text_dim() } else { text_disabled() })), width: 100.0 }
 }
 
 impl Combo {
@@ -472,7 +473,9 @@ impl Combo {
         ui.allocate_ui_with_layout(vec2(self.width, CONTROL_HEIGHT), layout, |ui| {
             ui.spacing_mut().button_padding = vec2(10.0, 7.0);
             ui.spacing_mut().interact_size.y = CONTROL_HEIGHT; // egui centres an interact-height row inside: keep it flush
-            self.inner.show_ui(ui, add)
+            let mut r = self.inner.show_ui(ui, add);
+            r.response = r.response.on_hover_cursor(egui::CursorIcon::PointingHand); // it opens on a click, like a button
+            r
         })
         .inner
     }
@@ -514,14 +517,14 @@ impl Widget for CheckBox<'_> {
         let p = ui.painter();
         let bx = Rect::from_min_size(pos2(rect.left() + 4.0, rect.center().y - 9.0), vec2(18.0, 18.0));
         let down = resp.is_pointer_button_down_on();
-        let fill = if !enabled { BG } else if on { if down { ACCENT_DOWN } else { ACCENT } } else if down { RAISED_DOWN } else { FIELD };
-        let border = if !enabled { BORDER } else if on { ACCENT_HOVER } else if resp.hovered() { ACCENT } else { BORDER_STRONG };
+        let fill = if !enabled { bg() } else if on { if down { accent_down() } else { accent() } } else if down { raised_down() } else { crate::theme::field() };
+        let border = if !enabled { border() } else if on { accent_hover() } else if resp.hovered() { accent() } else { border_strong() };
         p.rect(bx, 4.0, fill, Stroke::new(1.0, border), StrokeKind::Inside);
         if on {
             let o = bx.left_top();
-            p.add(egui::Shape::line(vec![o + vec2(4.0, 9.5), o + vec2(7.5, 13.0), o + vec2(14.0, 5.5)], Stroke::new(2.0, if enabled { Color32::WHITE } else { TEXT_DISABLED })));
+            p.add(egui::Shape::line(vec![o + vec2(4.0, 9.5), o + vec2(7.5, 13.0), o + vec2(14.0, 5.5)], Stroke::new(2.0, if enabled { Color32::WHITE } else { text_disabled() })));
         }
-        let col = if enabled { TEXT } else { TEXT_DISABLED };
+        let col = if enabled { crate::theme::text() } else { text_disabled() };
         let label = g.text().to_owned();
         p.galley(pos2(bx.right() + 8.0, rect.center().y - g.size().y / 2.0), g, col);
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, on, &label));
@@ -537,7 +540,7 @@ pub fn checkbox(ui: &mut Ui, on: &mut bool, label: impl Into<WidgetText>) -> Res
 pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
     // a long label (another language, a narrow panel) wraps under itself instead of widening the row
     let room = (ui.available_width() - 52.0).max(60.0);
-    let g = ui.painter().layout(label.to_owned(), font(FONT_SIZE), TEXT, room);
+    let g = ui.painter().layout(label.to_owned(), font(FONT_SIZE), crate::theme::text(), room);
     let (rect, mut resp) = ui.allocate_exact_size(vec2(36.0 + 8.0 + g.size().x + 8.0, (g.size().y + 4.0).max(22.0)), Sense::click());
     if resp.clicked() {
         *on = !*on;
@@ -545,10 +548,10 @@ pub fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
     }
     let p = ui.painter();
     let track = Rect::from_min_size(pos2(rect.left() + 4.0, rect.center().y - 10.0), vec2(36.0, 20.0));
-    p.rect(track, 10.0, if *on { ACCENT } else { RAISED }, Stroke::new(1.0, if *on { ACCENT_HOVER } else { BORDER_STRONG }), StrokeKind::Inside);
+    p.rect(track, 10.0, if *on { accent() } else { raised() }, Stroke::new(1.0, if *on { accent_hover() } else { border_strong() }), StrokeKind::Inside);
     let kx = if *on { track.right() - 10.0 } else { track.left() + 10.0 };
-    p.circle_filled(pos2(kx, track.center().y), 8.0, if *on { Color32::WHITE } else { TEXT_DIM });
-    p.galley(pos2(track.right() + 8.0, rect.center().y - g.size().y / 2.0), g, TEXT);
+    p.circle_filled(pos2(kx, track.center().y), 8.0, if *on { Color32::WHITE } else { text_dim() });
+    p.galley(pos2(track.right() + 8.0, rect.center().y - g.size().y / 2.0), g, crate::theme::text());
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, ui.is_enabled(), *on, label));
     resp
 }
@@ -560,11 +563,11 @@ pub fn radio(ui: &mut Ui, checked: bool, label: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(vec2(4.0 + 18.0 + 8.0 + g.size().x + 4.0, 30.0), Sense::click());
     let p = ui.painter();
     let c = pos2(rect.left() + 13.0, rect.center().y);
-    p.circle(c, 8.5, if enabled { FIELD } else { BG }, Stroke::new(1.0, if checked || resp.hovered() { ACCENT } else { BORDER_STRONG }));
+    p.circle(c, 8.5, if enabled { crate::theme::field() } else { bg() }, Stroke::new(1.0, if checked || resp.hovered() { accent() } else { border_strong() }));
     if checked {
-        p.circle_filled(c, 4.0, ACCENT);
+        p.circle_filled(c, 4.0, accent());
     }
-    p.galley(pos2(rect.left() + 30.0, rect.center().y - g.size().y / 2.0), g, if enabled { TEXT } else { TEXT_DISABLED });
+    p.galley(pos2(rect.left() + 30.0, rect.center().y - g.size().y / 2.0), g, if enabled { crate::theme::text() } else { text_disabled() });
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::RadioButton, enabled, checked, label));
     resp
 }
@@ -613,18 +616,18 @@ impl<N: egui::emath::Numeric> Widget for SpinBox<'_, N> {
         let fmt = |v: f64| format!("{v:.*}", self.decimals);
         // never narrower than the value it shows needs beside the − + buttons (64 px of padding and buttons)
         let widest: String = format!("{:>2}", fmt(self.v.to_f64())).chars().take(10).collect();
-        let need = 64.0 + ui.painter().layout_no_wrap(widest, font(FONT_SIZE), TEXT).size().x + 8.0;
+        let need = 64.0 + ui.painter().layout_no_wrap(widest, font(FONT_SIZE), crate::theme::text()).size().x + 8.0;
         let (rect, mut resp) = ui.allocate_exact_size(vec2(self.width.max(need), CONTROL_HEIGHT), Sense::hover());
         let id = resp.id;
         let p = ui.painter().clone();
         let edit_id = id.with("edit");
         let focused = ui.memory(|m| m.has_focus(edit_id));
-        p.rect(rect, RADIUS, if enabled { FIELD } else { BG }, Stroke::new(1.0, if focused { ACCENT } else { BORDER }), StrokeKind::Inside);
+        p.rect(rect, RADIUS, if enabled { crate::theme::field() } else { bg() }, Stroke::new(1.0, if focused { accent() } else { border() }), StrokeKind::Inside);
         let mut text = if focused { ui.data(|d| d.get_temp::<String>(edit_id)).unwrap_or_else(|| fmt(self.v.to_f64())) } else { fmt(self.v.to_f64()) };
         let tr = Rect::from_min_max(pos2(rect.left() + 10.0, rect.top() + 1.0), pos2(rect.right() - 54.0, rect.bottom() - 1.0));
         // a child Ui, not ui.put: put moves the parent's cursor back to the field's right edge (labels after the spin box
         // would land on its buttons)
-        let te = ui.new_child(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown))).add(egui::TextEdit::singleline(&mut text).id(edit_id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).vertical_align(egui::Align::Center).font(font(FONT_SIZE)).text_color(if enabled { TEXT } else { TEXT_DISABLED }));
+        let te = ui.new_child(egui::UiBuilder::new().max_rect(tr).layout(egui::Layout::centered_and_justified(egui::Direction::TopDown))).add(egui::TextEdit::singleline(&mut text).id(edit_id).frame(egui::Frame::NONE).margin(egui::Margin::ZERO).vertical_align(egui::Align::Center).font(font(FONT_SIZE)).text_color(if enabled { crate::theme::text() } else { text_disabled() }));
         let (lo, hi) = (self.lo, self.hi);
         let set = |cur: &mut N, v: f64, resp: &mut Response| {
             let v = v.clamp(lo, hi);
@@ -647,9 +650,9 @@ impl<N: egui::emath::Numeric> Widget for SpinBox<'_, N> {
             let x = rect.right() - 4.0 - 22.0 * (k as f32 + 1.0) - 2.0 * k as f32;
             let br = Rect::from_min_size(pos2(x, rect.top() + 4.0), vec2(22.0, rect.height() - 8.0));
             let b = ui.interact(br, id.with(k), Sense::click());
-            let fill = if b.is_pointer_button_down_on() && enabled { ACCENT } else if b.hovered() && enabled { RAISED_HOVER } else { RAISED };
-            p.rect(br, 4.0, fill, Stroke::new(1.0, BORDER), StrokeKind::Inside);
-            p.text(br.center(), egui::Align2::CENTER_CENTER, glyph, bold(14.0), if enabled { TEXT } else { TEXT_DISABLED });
+            let fill = if b.is_pointer_button_down_on() && enabled { accent() } else if b.hovered() && enabled { raised_hover() } else { raised() };
+            p.rect(br, 4.0, fill, Stroke::new(1.0, border()), StrokeKind::Inside);
+            p.text(br.center(), egui::Align2::CENTER_CENTER, glyph, bold(14.0), if enabled { crate::theme::text() } else { text_disabled() });
             b.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, glyph));
             if b.clicked() {
                 let nv = self.v.to_f64() + dir * self.step;
@@ -667,12 +670,12 @@ pub fn tab(ui: &mut Ui, selected: bool, text: &str, accent: Color32) -> Response
     let g = galley(ui, text, font(FONT_SIZE));
     let (rect, resp) = ui.allocate_exact_size(vec2(g.size().x + 24.0, 36.0), Sense::click());
     let p = ui.painter();
-    let fill = if selected { RAISED } else if resp.hovered() { ROW_HOVER } else { Color32::TRANSPARENT };
+    let fill = if selected { raised() } else if resp.hovered() { row_hover() } else { Color32::TRANSPARENT };
     p.rect_filled(rect, 0.0, fill);
     if selected {
         p.rect_filled(Rect::from_min_max(pos2(rect.left(), rect.bottom() - 2.0), rect.right_bottom()), 0.0, accent);
     }
-    let col = if selected || resp.hovered() { TEXT } else { TEXT_DIM };
+    let col = if selected || resp.hovered() { crate::theme::text() } else { text_dim() };
     p.galley(rect.center() - g.size() / 2.0, g, col);
     resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::SelectableLabel, ui.is_enabled(), selected, text));
     resp
@@ -680,11 +683,11 @@ pub fn tab(ui: &mut Ui, selected: bool, text: &str, accent: Color32) -> Response
 
 /// NumField.qml: a text field with the unit badge inside at the right (empty text shows the unit as a placeholder)
 pub fn unit_field(ui: &mut Ui, text: &mut String, suffix: &str, width: f32) -> Response {
-    let badge = ui.painter().layout_no_wrap(suffix.to_owned(), font(11.0), TEXT_DIM);
+    let badge = ui.painter().layout_no_wrap(suffix.to_owned(), font(11.0), text_dim());
     let bw = if suffix.is_empty() { 0 } else { badge.size().x as i8 + 4 };
     let r = ui.add_sized([width, CONTROL_HEIGHT - 2.0], field(text).hint_text(suffix).margin(egui::Margin { left: 9, right: 8 + bw, top: 5, bottom: 5 }));
     if !suffix.is_empty() {
-        ui.painter().galley(pos2(r.rect.right() - 7.0 - badge.size().x, r.rect.center().y - badge.size().y / 2.0), badge, TEXT_DIM);
+        ui.painter().galley(pos2(r.rect.right() - 7.0 - badge.size().x, r.rect.center().y - badge.size().y / 2.0), badge, text_dim());
     }
     r
 }
@@ -715,24 +718,24 @@ fn menu_row_paint(ui: &mut Ui, text: &str, shortcut: &str, check: Option<bool>, 
     let hl = enabled && (resp.hovered() || resp.has_focus());
     let p = ui.painter();
     if hl {
-        p.rect_filled(Rect::from_min_max(pos2(rect.left() + 2.0, rect.top()), pos2(rect.right() - 2.0, rect.bottom())), 5.0, ACCENT);
+        p.rect_filled(Rect::from_min_max(pos2(rect.left() + 2.0, rect.top()), pos2(rect.right() - 2.0, rect.bottom())), 5.0, accent());
     }
     if let Some(on) = check {
         let b = Rect::from_min_size(pos2(rect.left() + 8.0, rect.center().y - 8.0), vec2(16.0, 16.0));
-        p.rect(b, 4.0, if on { ACCENT } else { FIELD }, Stroke::new(1.0, if on { ACCENT_HOVER } else { BORDER_STRONG }), StrokeKind::Inside);
+        p.rect(b, 4.0, if on { accent() } else { crate::theme::field() }, Stroke::new(1.0, if on { accent_hover() } else { border_strong() }), StrokeKind::Inside);
         if on {
             let o = b.left_top();
             p.add(egui::Shape::line(vec![o + vec2(3.5, 8.5), o + vec2(6.5, 11.5), o + vec2(12.5, 4.5)], Stroke::new(1.8, Color32::WHITE)));
         }
     }
-    let col = if !enabled { TEXT_DISABLED } else if hl { Color32::WHITE } else { TEXT };
+    let col = if !enabled { text_disabled() } else if hl { Color32::WHITE } else { crate::theme::text() };
     p.galley(pos2(rect.left() + 30.0, rect.center().y - g.size().y / 2.0), g, col);
     if !shortcut.is_empty() {
-        let sc = if !enabled { TEXT_DISABLED } else if hl { c(0xdfe9f5) } else { TEXT_DIM };
+        let sc = if !enabled { text_disabled() } else if hl { c(0xdfe9f5) } else { text_dim() };
         p.galley(pos2(rect.right() - 12.0 - sg.size().x, rect.center().y - sg.size().y / 2.0), sg, sc);
     }
     if arrow {
-        p.text(pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, "›", font(16.0), if hl { Color32::WHITE } else { TEXT_DIM });
+        p.text(pos2(rect.right() - 10.0, rect.center().y), egui::Align2::RIGHT_CENTER, "›", font(16.0), if hl { Color32::WHITE } else { text_dim() });
     }
     match check {
         Some(on) => resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, enabled, on, text)),
@@ -756,7 +759,7 @@ pub fn menu_check(ui: &mut Ui, text: &str, shortcut: &str, on: &mut bool) -> Res
 /// style/MenuSeparator.qml: 9 px with a 1 px line
 pub fn menu_separator(ui: &mut Ui) {
     let (r, _) = menu_row(ui, 0.0, 9.0);
-    ui.painter().rect_filled(Rect::from_min_size(pos2(r.left() + 4.0, r.center().y.round()), vec2(r.width() - 8.0, 1.0)), 0.0, BORDER);
+    ui.painter().rect_filled(Rect::from_min_size(pos2(r.left() + 4.0, r.center().y.round()), vec2(r.width() - 8.0, 1.0)), 0.0, border());
 }
 /// item that opens a submenu on hover (› at the right)
 pub fn submenu<R>(ui: &mut Ui, text: &str, add: impl FnOnce(&mut Ui) -> R) -> Option<R> {
@@ -786,7 +789,7 @@ fn tip_ui(ui: &mut Ui, text: WidgetText) {
         t => t,
     };
     let r = ui.max_rect().expand(6.0);
-    ui.painter().rect(r, 5.0, c(0x101216).gamma_multiply(0.96), Stroke::new(1.0, BORDER_STRONG), StrokeKind::Inside);
+    ui.painter().rect(r, 5.0, c(0x101216).gamma_multiply(0.96), Stroke::new(1.0, border_strong()), StrokeKind::Inside);
     ui.add_space(0.0);
     ui.style_mut().override_font_id = Some(font(FONT_SIZE - 1.0));
     ui.add(egui::Label::new(text).wrap());
@@ -811,7 +814,7 @@ pub fn shape_tile(ui: &mut egui::Ui, cs: &[gcarve_core::geom::Contour], name: &s
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(SHAPE_TILE, SHAPE_TILE + 26.0), egui::Sense::click());
     let hovered = resp.hovered();
     let p = ui.painter_at(rect);
-    p.rect(rect.shrink(1.0), 6.0, if hovered { ROW_HOVER } else { FIELD }, Stroke::new(1.0, if hovered { ACCENT } else { BORDER }), egui::StrokeKind::Inside);
+    p.rect(rect.shrink(1.0), 6.0, if hovered { row_hover() } else { crate::theme::field() }, Stroke::new(1.0, if hovered { accent() } else { border() }), egui::StrokeKind::Inside);
     let area = egui::Rect::from_min_size(rect.min + egui::vec2(12.0, 10.0), egui::vec2(SHAPE_TILE - 24.0, SHAPE_TILE - 24.0));
     let b = gcarve_core::clipart::bounds_all(cs);
     if !b.is_empty() {
@@ -822,8 +825,8 @@ pub fn shape_tile(ui: &mut egui::Ui, cs: &[gcarve_core::geom::Contour], name: &s
             p.add(if c.closed { egui::Shape::closed_line(pts, Stroke::new(1.3, Color32::from_rgb(0x6c, 0xb6, 0xff))) } else { egui::Shape::line(pts, Stroke::new(1.3, Color32::from_rgb(0x6c, 0xb6, 0xff))) });
         }
     }
-    let g = p.layout(name.to_string(), font(11.0), TEXT, SHAPE_TILE - 6.0);
-    p.galley(egui::pos2(rect.center().x - g.size().x / 2.0, rect.bottom() - 32.0), g, TEXT); // up to two lines
+    let g = p.layout(name.to_string(), font(11.0), crate::theme::text(), SHAPE_TILE - 6.0);
+    p.galley(egui::pos2(rect.center().x - g.size().x / 2.0, rect.bottom() - 32.0), g, crate::theme::text()); // up to two lines
     resp.tip(tip)
 }
 

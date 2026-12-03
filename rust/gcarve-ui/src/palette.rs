@@ -86,7 +86,7 @@ impl Palette {
             theme::hline(ui);
             ui.add_space(4.0);
             if hits.is_empty() {
-                ui.vertical_centered(|ui| ui.label(egui::RichText::new(crate::i18n::t("No matching command")).color(theme::TEXT.gamma_multiply(0.5))));
+                ui.vertical_centered(|ui| ui.label(egui::RichText::new(crate::i18n::t("No matching command")).color(theme::text().gamma_multiply(0.5))));
             }
             for (row, &i) in hits.iter().enumerate() {
                 let c = &cmds[i];
@@ -97,9 +97,9 @@ impl Palette {
                 }
                 let fill = if row == self.cur { Color32::from_rgba_unmultiplied(61, 142, 230, 64) } else { Color32::TRANSPARENT };
                 ui.painter().rect_filled(rect, 4.0, fill);
-                ui.painter().text(rect.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, c.cat, theme::font(11.0), theme::TEXT.gamma_multiply(0.45));
-                ui.painter().text(rect.left_center() + egui::vec2(98.0, 0.0), egui::Align2::LEFT_CENTER, &c.text, theme::font(theme::FONT_SIZE), theme::TEXT);
-                ui.painter().text(rect.right_center() - egui::vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, theme::keys(&c.key), theme::font(11.0), theme::TEXT.gamma_multiply(0.5));
+                ui.painter().text(rect.left_center() + egui::vec2(10.0, 0.0), egui::Align2::LEFT_CENTER, c.cat, theme::font(11.0), theme::text().gamma_multiply(0.45));
+                ui.painter().text(rect.left_center() + egui::vec2(98.0, 0.0), egui::Align2::LEFT_CENTER, &c.text, theme::font(theme::FONT_SIZE), theme::text());
+                ui.painter().text(rect.right_center() - egui::vec2(10.0, 0.0), egui::Align2::RIGHT_CENTER, theme::keys(&c.key), theme::font(11.0), theme::text().gamma_multiply(0.5));
                 if resp.clicked() {
                     run = Some(c.id.clone());
                 }

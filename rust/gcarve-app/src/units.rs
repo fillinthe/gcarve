@@ -151,11 +151,11 @@ pub fn suggest_variables(ui: &mut egui::Ui, r: &egui::Response, buf: &mut String
     let area = egui::Area::new(key).order(egui::Order::Tooltip).fixed_pos(r.rect.left_bottom() + egui::vec2(0.0, 2.0)).show(ui.ctx(), |ui| {
         crate::widgets::popup_frame().show(ui, |ui| {
             ui.set_min_width(r.rect.width().max(180.0));
-            ui.label(egui::RichText::new(i18n::t("Variables (click, or Tab)")).small().color(crate::theme::TEXT_DIM));
+            ui.label(egui::RichText::new(i18n::t("Variables (click, or Tab)")).small().color(crate::theme::text_dim()));
             for (k, (n, v)) in hits.iter().enumerate() {
                 let row = ui.horizontal(|ui| {
                     let l = ui.selectable_label(k == pick, egui::RichText::new(n).strong());
-                    ui.label(egui::RichText::new(format!("= {v}")).small().color(crate::theme::TEXT_DIM));
+                    ui.label(egui::RichText::new(format!("= {v}")).small().color(crate::theme::text_dim()));
                     l
                 }).inner;
                 if row.clicked() {
@@ -193,7 +193,7 @@ pub fn num_field(ui: &mut egui::Ui, id: &str, buf: &mut String, doc: &Document, 
         let value = if length { parse(doc, buf) } else { buf.trim().parse::<f64>().map_err(|e| e.to_string()) };
         let r = match &value {
             Ok(v) if length => r.tip(format!("= {}", fmt(doc, *v))),
-            Err(e) if !buf.trim().is_empty() => r.tip(egui::RichText::new(e).color(crate::theme::ORANGE)),
+            Err(e) if !buf.trim().is_empty() => r.tip(egui::RichText::new(e).color(crate::theme::orange())),
             _ => r,
         };
         // a single-line edit drops focus on Enter too; not while a name is being picked from the list under it

@@ -314,7 +314,7 @@ impl Help {
             } else {
                 i18n::tf("Report a problem, ask for a feature or ask a question. It goes straight to the people building {app}. The version and system are added for you.", &[("app", &app)])
             };
-            ui.add(egui::Label::new(RichText::new(intro).small().color(theme::TEXT_DIM)).wrap());
+            ui.add(egui::Label::new(RichText::new(intro).small().color(theme::text_dim())).wrap());
             egui::Grid::new("req").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
                 ui.label(crate::i18n::t("Type"));
                 let items = [("bug", crate::i18n::t("Problem / bug")), ("suggestion", crate::i18n::t("Feature or change")), ("question", crate::i18n::t("Question"))];
@@ -333,7 +333,7 @@ impl Help {
                 if !d.attached.is_empty() {
                     ui.label(crate::i18n::t("Sent along"));
                     egui::ScrollArea::vertical().id_salt("attached").max_height(90.0).show(ui, |ui| {
-                        ui.add(egui::Label::new(RichText::new(&d.attached).monospace().small().color(theme::TEXT_DIM)).wrap());
+                        ui.add(egui::Label::new(RichText::new(&d.attached).monospace().small().color(theme::text_dim())).wrap());
                     });
                     ui.end_row();
                 }
@@ -360,10 +360,10 @@ impl Help {
             });
             match &d.result {
                 Some(Ok(t)) => {
-                    ui.label(RichText::new(t).color(theme::MODE_SIMULATE));
+                    ui.label(RichText::new(t).color(theme::mode_simulate()));
                 }
                 Some(Err(e)) => {
-                    ui.label(RichText::new(e).color(theme::DANGER));
+                    ui.label(RichText::new(e).color(theme::danger()));
                 }
                 None => {}
             }
@@ -387,7 +387,7 @@ impl Help {
             ui.label(i18n::tf("You have {app} {version}.", &[("app", &app), ("version", &(version()))]));
             match (&newest, available()) {
                 (_, Some((v, url))) => {
-                    ui.label(RichText::new(format!("{app} {v} is available.")).color(theme::ACCENT));
+                    ui.label(RichText::new(format!("{app} {v} is available.")).color(theme::accent()));
                     let page = PAGE.get().map_or(url.as_str(), |p| p);
                     let state = UPDATE.lock().map(|u| u.clone()).unwrap_or(Upd::Idle);
                     match state {
@@ -406,7 +406,7 @@ impl Help {
                             } else {
                                 crate::i18n::t("Update now downloads it and opens it; then quit this one and install it over it. Your projects and settings stay.").to_string()
                             };
-                            ui.label(RichText::new(how).small().color(theme::TEXT_DIM));
+                            ui.label(RichText::new(how).small().color(theme::text_dim()));
                             ui.horizontal(|ui| {
                                 #[cfg(not(target_arch = "wasm32"))]
                                 if ui.add(widgets::Button::new(i18n::tf("Update now to {v}", &[("v", &v)])).primary(true)).clicked() {
@@ -424,10 +424,10 @@ impl Help {
                             });
                         }
                         Upd::Installed => {
-                            ui.label(RichText::new(i18n::tf("{app} {v} is installed. It starts when {app} restarts.", &[("app", &app), ("v", &v)])).color(theme::MODE_SIMULATE));
+                            ui.label(RichText::new(i18n::tf("{app} {v} is installed. It starts when {app} restarts.", &[("app", &app), ("v", &v)])).color(theme::mode_simulate()));
                         }
                         Upd::Done(path) => {
-                            ui.label(RichText::new(crate::i18n::tf("Downloaded to {path}", &[("path", &path)])).small().color(theme::TEXT_DIM));
+                            ui.label(RichText::new(crate::i18n::tf("Downloaded to {path}", &[("path", &path)])).small().color(theme::text_dim()));
                             let how = if cfg!(target_os = "macos") {
                                 i18n::tf("Quit {app}, then drag {app} from the window that opened onto Applications and choose Replace.", &[("app", &app)])
                             } else if cfg!(windows) {
@@ -445,7 +445,7 @@ impl Help {
                                 ctx.open_url(egui::OpenUrl::new_tab(page)); // the fallback: the download page in the browser
                                 *UPDATE.lock().unwrap() = Upd::Failed(e.clone(), true);
                             }
-                            ui.label(RichText::new(i18n::tf("The update couldn't be downloaded here ({e}). The download page opened in your browser: get {app} {v} there.", &[("e", &e), ("app", &app), ("v", &v)])).color(theme::DANGER));
+                            ui.label(RichText::new(i18n::tf("The update couldn't be downloaded here ({e}). The download page opened in your browser: get {app} {v} there.", &[("e", &e), ("app", &app), ("v", &v)])).color(theme::danger()));
                             if ui.button(crate::i18n::t("Open the download page again")).clicked() {
                                 ctx.open_url(egui::OpenUrl::new_tab(page));
                             }
@@ -453,10 +453,10 @@ impl Help {
                     }
                 }
                 (Some(_), None) => {
-                    ui.label(RichText::new(crate::i18n::t("You have the newest version.")).color(theme::MODE_SIMULATE));
+                    ui.label(RichText::new(crate::i18n::t("You have the newest version.")).color(theme::mode_simulate()));
                 }
                 (None, _) if failed => {
-                    ui.label(RichText::new(crate::i18n::t("Could not reach the update server. Check your internet connection and try again.")).color(theme::DANGER));
+                    ui.label(RichText::new(crate::i18n::t("Could not reach the update server. Check your internet connection and try again.")).color(theme::danger()));
                 }
                 _ => {
                     ui.label(crate::i18n::t("Checking…"));

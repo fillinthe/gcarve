@@ -166,6 +166,8 @@ pub struct Cloud {
     pub projects: Vec<ProjectInfo>,
     pub error: String,
     pub busy: u32,
+    /// uploads on their way to the server (projects, libraries, settings): the app must not quit under them
+    writes: std::sync::Arc<std::sync::atomic::AtomicU32>,
     /// bumped whenever who is signed in changes: a 401 to a request sent before that is stale, not "your sign-in expired"
     auth_gen: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// the last sign-in needs the authenticator code (two-step sign-in)
@@ -207,7 +209,7 @@ impl Cloud {
         let base = web_sys::window().and_then(|w| w.location().origin().ok()).unwrap_or_default();
         #[cfg(not(target_arch = "wasm32"))]
         let base = std::env::var("GCARVE_CLOUD_URL").unwrap_or_else(|_| "https://gcarve.app".into());
-        let mut c = Cloud { base, user: None, ent: Entitlements::default(), projects: Vec::new(), error: String::new(), busy: 0, auth_gen: Default::default(), need_code: false, checked: false, require_signin: false, expired: false, storage: None, docs: "projects", device: None, token: String::new(), tx, rx };
+        let mut c = Cloud { base, user: None, ent: Entitlements::default(), projects: Vec::new(), error: String::new(), busy: 0, writes: Default::default(), auth_gen: Default::default(), need_code: false, checked: false, require_signin: false, expired: false, storage: None, docs: "projects", device: None, token: String::new(), tx, rx };
         c.token = c.load_token();
         c
     }
@@ -286,8 +288,16 @@ impl Cloud {
         let tx = self.tx.clone();
         let ctx = ctx.clone();
         let auth = path.starts_with("/api/auth/");
+        // an upload of the person's work or settings; sign-in polls, usage counts and problem reports don't hold a quit
+        let write = (method != "GET" && !auth && !path.starts_with("/api/event") && !path.starts_with("/api/error")).then(|| self.writes.clone());
+        if let Some(w) = &write {
+            w.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
         let (gen, sent_at) = (self.auth_gen.clone(), self.auth_gen.load(std::sync::atomic::Ordering::Relaxed));
         ehttp::fetch(req, move |r| {
+            if let Some(w) = &write {
+                w.fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+            }
             let reply = match r {
                 // the sign-in timed out (idle) or was ended elsewhere; unless someone signed in since this was sent
                 Ok(resp) if resp.status == 401 && !auth && gen.load(std::sync::atomic::Ordering::Relaxed) == sent_at => Reply::Expired,
@@ -298,6 +308,11 @@ impl Cloud {
             let _ = tx.send(reply);
             ctx.request_repaint();
         });
+    }
+
+    /// Something is still being saved to the server: quitting now could lose it.
+    pub fn saving(&self) -> bool {
+        self.writes.load(std::sync::atomic::Ordering::Relaxed) > 0
     }
 
     fn auth_reply(status: u16, text: &str) -> Reply {
@@ -806,7 +821,7 @@ pub fn data_notice(ctx: &egui::Context, on: &mut bool, tr: &dyn Fn(&'static str)
     crate::widgets::Dialog::new(tr("Usage and problem reports")).open(&mut open).width(460.0).show(ctx, |ui| {
         ui.label(tr("To make {app} better, it sends which features get used and a short report when something goes wrong: the error message, the app's version and your platform, and your account if you're signed in.").replace("{app}", app));
         ui.add_space(4.0);
-        ui.label(egui::RichText::new(tr("Never your designs, file names or paths. Problem reports are kept for 30 days.")).color(crate::theme::TEXT_DIM));
+        ui.label(egui::RichText::new(tr("Never your designs, file names or paths. Problem reports are kept for 30 days.")).color(crate::theme::text_dim()));
         ui.add_space(8.0);
         crate::widgets::checkbox(ui, on, tr("Help improve {app}: send usage and problem reports").replace("{app}", app));
         ui.add_space(4.0);
@@ -910,6 +925,22 @@ mod tests {
         set_reports(false);
         assert!(!reports_on());
         set_reports(true);
+    }
+
+    #[test]
+    fn an_upload_counts_as_saving_until_it_is_answered_and_a_read_never_does() {
+        let ctx = egui::Context::default();
+        let mut c = Cloud::new();
+        c.base = "http://127.0.0.1:9".into(); // nothing listens: the answer is a quick refusal
+        c.refresh(&ctx);
+        assert!(!c.saving(), "a read");
+        c.save_project(&ctx, "", "x", None, "{}");
+        assert!(c.saving());
+        let t = std::time::Instant::now();
+        while c.saving() && t.elapsed().as_secs() < 20 {
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(!c.saving(), "answered (here: refused)");
     }
 
     #[test]

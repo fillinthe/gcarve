@@ -152,13 +152,13 @@ impl MakeIt {
             let doc = &host.canvas.doc;
             ui.label(RichText::new(&self.title).strong().size(15.0));
             if self.reasons.is_empty() {
-                ui.label(RichText::new(i18n::t("Set it up for your machine, your bits and your board. You can change any of it later.")).color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Set it up for your machine, your bits and your board. You can change any of it later.")).color(crate::theme::text_dim()));
             } else {
-                ui.label(RichText::new(i18n::t("This project was saved with a different setup from yours:")).color(crate::theme::ORANGE));
+                ui.label(RichText::new(i18n::t("This project was saved with a different setup from yours:")).color(crate::theme::orange()));
                 for r in &self.reasons {
-                    ui.label(RichText::new(format!("•  {r}")).color(crate::theme::ORANGE));
+                    ui.label(RichText::new(format!("•  {r}")).color(crate::theme::orange()));
                 }
-                ui.label(RichText::new(i18n::t("Switch it to your machine and bits below, or Skip to keep it as it is.")).color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Switch it to your machine and bits below, or Skip to keep it as it is.")).color(crate::theme::text_dim()));
             }
             ui.add_space(8.0);
             section(ui, i18n::t("Machine"));
@@ -172,7 +172,7 @@ impl MakeIt {
                 let name = doc.material.machine.as_ref().map(|m| m.name.clone()).filter(|n| !n.is_empty());
                 ui.label(match &name {
                     Some(n) => RichText::new(format!("{n}  ·  G-code for {}", post.name)),
-                    None => RichText::new(crate::i18n::tf("No machine chosen yet  ·  G-code for {post}", &[("post", &post.name)])).color(crate::theme::ORANGE),
+                    None => RichText::new(crate::i18n::tf("No machine chosen yet  ·  G-code for {post}", &[("post", &post.name)])).color(crate::theme::orange()),
                 });
                 if ui.button(i18n::t("Choose machine…")).clicked() {
                     self.want_machine = true;
@@ -183,13 +183,13 @@ impl MakeIt {
             ui.horizontal_wrapped(|ui| {
                 ui.label(i18n::t("Your board's thickness"));
                 units::num_field(ui, "makeit-t", &mut self.thick, doc, true, 90.0);
-                ui.label(RichText::new(format!("drawn for {}", units::text(doc, self.old_t))).color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(format!("drawn for {}", units::text(doc, self.old_t))).color(crate::theme::text_dim()));
             });
-            ui.label(RichText::new(i18n::t("Cuts that go through the board follow the new thickness; the other depths stay as drawn.")).small().color(crate::theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Cuts that go through the board follow the new thickness; the other depths stay as drawn.")).small().color(crate::theme::text_dim()));
             ui.add_space(6.0);
             section(ui, i18n::t("Bits"));
             if self.bits.is_empty() {
-                ui.label(RichText::new(i18n::t("This project has no toolpaths yet.")).color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("This project has no toolpaths yet.")).color(crate::theme::text_dim()));
             }
             for (r, row) in self.bits.iter_mut().enumerate() {
                 let t = &doc.tools[row.idx];
@@ -212,11 +212,11 @@ impl MakeIt {
                     });
                 });
                 if row.pick.is_some_and(|i| !same_bit(&self.lib[i], t)) {
-                    ui.label(RichText::new(i18n::t("A different size cuts differently: check the result in Simulate.")).small().color(crate::theme::ORANGE));
+                    ui.label(RichText::new(i18n::t("A different size cuts differently: check the result in Simulate.")).small().color(crate::theme::orange()));
                 }
             }
             if !self.bits.is_empty() && self.bits.iter().all(|b| b.pick.is_none()) {
-                ui.label(RichText::new(i18n::t("Your bits keep their own feeds; the project's bits get feeds suggested for your machine.")).small().color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Your bits keep their own feeds; the project's bits get feeds suggested for your machine.")).small().color(crate::theme::text_dim()));
             }
             match crate::widgets::buttons(ui, &[(i18n::t("Skip"), false), (i18n::t("Make it"), true)]) {
                 Some(0) => next = Next::Close,
@@ -380,13 +380,13 @@ impl ShareDialog {
                     Ok(url) => {
                         ui.label(RichText::new(i18n::t("Thank you! Your project is waiting for review.")).strong().size(15.0));
                         ui.label(crate::i18n::tf("Once it is approved (usually within a day) everyone can open it at gcarve.app{url}, pick their own machine and bits, and cut it.", &[("url", &url)]));
-                        ui.label(RichText::new(i18n::t("You can remove it there at any time while signed in.")).color(crate::theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("You can remove it there at any time while signed in.")).color(crate::theme::text_dim()));
                         if let Some(0) = crate::widgets::buttons(ui, &[(i18n::t("Close"), true)]) {
                             close = true;
                         }
                     }
                     Err(e) => {
-                        ui.label(RichText::new(crate::i18n::tf("Not shared: {e}", &[("e", &e)])).color(crate::theme::ORANGE));
+                        ui.label(RichText::new(crate::i18n::tf("Not shared: {e}", &[("e", &e)])).color(crate::theme::orange()));
                         if let Some(0) = crate::widgets::buttons(ui, &[(i18n::t("Back"), true)]) {
                             self.sent = None;
                         }
@@ -394,13 +394,13 @@ impl ShareDialog {
                 }
                 return;
             }
-            ui.label(RichText::new(i18n::t("Share this project on gworkshop.app/projects so others can open it, pick their machine and bits, and cut it. It is checked by us before it appears.")).color(crate::theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Share this project on gworkshop.app/projects so others can open it, pick their machine and bits, and cut it. It is checked by us before it appears.")).color(crate::theme::text_dim()));
             ui.add_space(6.0);
             if !host.cloud.signed_in() {
-                ui.label(RichText::new(i18n::t("Sign in first (Help › Account): shared projects carry your chosen name, never your email.")).color(crate::theme::ORANGE));
+                ui.label(RichText::new(i18n::t("Sign in first (Help › Account): shared projects carry your chosen name, never your email.")).color(crate::theme::orange()));
             }
             for p in &self.problems {
-                ui.label(RichText::new(format!("⚠ {p}")).color(crate::theme::ORANGE));
+                ui.label(RichText::new(format!("⚠ {p}")).color(crate::theme::orange()));
             }
             egui::Grid::new("share-form").num_columns(2).spacing([10.0, 8.0]).show(ui, |ui| {
                 ui.label(i18n::t("Title"));
@@ -418,7 +418,7 @@ impl ShareDialog {
                     let named = !self.author.trim().is_empty();
                     ui.add_enabled(named, egui::Checkbox::new(&mut self.show_name, i18n::t("Show this name on the project and a page of my projects")));
                     if !named || !self.show_name {
-                        ui.label(RichText::new(i18n::t("Shown as “A GCarve maker”. Your email is never shown.")).small().color(crate::theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Shown as “A GCarve maker”. Your email is never shown.")).small().color(crate::theme::text_dim()));
                     }
                 });
                 ui.end_row();
@@ -441,13 +441,13 @@ impl ShareDialog {
                                 let on = self.cover == i;
                                 let r = ui.add(egui::Image::new((tex.id(), egui::vec2(w as f32 * k, h as f32 * k))).sense(egui::Sense::click())).on_hover_text(format!("{}: click to make it the cover", p.name));
                                 if on {
-                                    ui.painter().rect_stroke(r.rect.expand(2.0), 3.0, egui::Stroke::new(2.0, crate::theme::ACCENT), egui::StrokeKind::Outside);
+                                    ui.painter().rect_stroke(r.rect.expand(2.0), 3.0, egui::Stroke::new(2.0, crate::theme::accent()), egui::StrokeKind::Outside);
                                 }
                                 if r.clicked() {
                                     self.cover = i;
                                 }
                                 ui.horizontal(|ui| {
-                                    ui.label(RichText::new(if on { i18n::t("Cover") } else { "" }).small().color(crate::theme::ACCENT));
+                                    ui.label(RichText::new(if on { i18n::t("Cover") } else { "" }).small().color(crate::theme::accent()));
                                     if p.name != "Simulated cut" && ui.small_button("✕").on_hover_text(i18n::t("Remove this photo")).clicked() {
                                         gone = Some(i);
                                     }
@@ -465,7 +465,7 @@ impl ShareDialog {
                         if ui.add_enabled(self.pics.len() < MAX_PICTURES, egui::Button::new(i18n::t("Add photos of the real thing…"))).clicked() {
                             self.want_photo = true;
                         }
-                        ui.label(RichText::new(i18n::t("Click a picture to make it the cover.")).small().color(crate::theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Click a picture to make it the cover.")).small().color(crate::theme::text_dim()));
                     });
                 });
                 ui.end_row();

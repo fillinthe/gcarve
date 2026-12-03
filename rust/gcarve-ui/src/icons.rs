@@ -57,7 +57,7 @@ pub struct IconButton<'a> {
 
 impl<'a> IconButton<'a> {
     pub fn new(icon: &'a str) -> Self {
-        IconButton { icon, text: "", tip: "", size: 18.0, padding: 5.0, font: 12.0, label_below: false, primary: false, active: false, tint: None, accent: theme::ACCENT, width: None }
+        IconButton { icon, text: "", tip: "", size: 18.0, padding: 5.0, font: 12.0, label_below: false, primary: false, active: false, tint: None, accent: theme::accent(), width: None }
     }
     pub fn text(mut self, t: &'a str) -> Self {
         self.text = t;
@@ -114,7 +114,7 @@ impl<'a> IconButton<'a> {
 
     pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let enabled = ui.is_enabled();
-        let text_col = if !enabled { theme::TEXT_DISABLED } else if self.primary { Color32::WHITE } else if self.active { theme::TEXT } else { theme::TEXT_DIM };
+        let text_col = if !enabled { theme::text_disabled() } else if self.primary { Color32::WHITE } else if self.active { theme::text() } else { theme::text_dim() };
         let galley = (!self.text.is_empty()).then(|| ui.painter().layout_no_wrap(self.text.to_owned(), theme::font(self.font), text_col));
         let (tw, th) = galley.as_ref().map(|g| (g.size().x, g.size().y)).unwrap_or((0.0, 0.0));
         let pad = self.padding;
@@ -139,23 +139,23 @@ impl<'a> IconButton<'a> {
         }
         let hovered = resp.hovered() && enabled;
         let down = resp.is_pointer_button_down_on() && enabled;
-        let idle = self.tint.unwrap_or(theme::TEXT);
-        let icon_col = if !enabled { theme::TEXT_DISABLED } else if self.primary { Color32::WHITE } else if self.active { theme::lighter(idle, 1.1) } else if hovered { theme::lighter(idle, 1.12) } else { idle };
+        let idle = self.tint.unwrap_or(theme::text());
+        let icon_col = if !enabled { theme::text_disabled() } else if self.primary { Color32::WHITE } else if self.active { theme::lighter(idle, 1.1) } else if hovered { theme::lighter(idle, 1.12) } else { idle };
         let bg = if self.primary {
-            if !enabled { theme::RAISED } else if down { theme::ACCENT_DOWN } else if hovered { theme::ACCENT_HOVER } else { theme::ACCENT }
+            if !enabled { theme::raised() } else if down { theme::accent_down() } else if hovered { theme::accent_hover() } else { theme::accent() }
         } else if !enabled {
             Color32::TRANSPARENT
         } else if self.active {
-            if hovered { theme::lighter(theme::ACTIVE, 1.08) } else { theme::ACTIVE }
+            if hovered { theme::lighter(theme::active(), 1.08) } else { theme::active() }
         } else if down {
-            theme::RAISED_DOWN
+            theme::raised_down()
         } else if hovered {
-            theme::RAISED_HOVER
+            theme::raised_hover()
         } else {
             Color32::TRANSPARENT
         };
         let p = ui.painter();
-        let border = if self.primary { Stroke::new(1.0, theme::ACCENT_HOVER) } else if self.active && enabled { Stroke::new(1.0, theme::BORDER_STRONG) } else { Stroke::NONE };
+        let border = if self.primary { Stroke::new(1.0, theme::accent_hover()) } else if self.active && enabled { Stroke::new(1.0, theme::border_strong()) } else { Stroke::NONE };
         p.rect(rect, 4.0, bg, border, egui::StrokeKind::Inside);
         if self.active && !self.primary && enabled {
             let w = (rect.width() - 14.0).max(10.0);

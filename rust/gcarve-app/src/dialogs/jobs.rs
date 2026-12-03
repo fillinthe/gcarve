@@ -18,10 +18,10 @@ pub struct JobsDialog {
 
 fn status_color(s: &str) -> Color32 {
     match s {
-        "In progress" => crate::theme::MODE_TOOLPATHS,
-        "Cut" => crate::theme::MODE_SIMULATE,
-        "Delivered" => crate::theme::MODE_DESIGN,
-        _ => crate::theme::TEXT_DIM,
+        "In progress" => crate::theme::mode_toolpaths(),
+        "Cut" => crate::theme::mode_simulate(),
+        "Delivered" => crate::theme::mode_design(),
+        _ => crate::theme::text_dim(),
     }
 }
 
@@ -65,12 +65,12 @@ impl JobsDialog {
                             let (r, resp) = ui.allocate_exact_size(egui::vec2(LEFT, 30.0), egui::Sense::click());
                             let on = i == self.current;
                             let p = ui.painter();
-                            p.rect_filled(r, 0.0, if on { theme::ACTIVE } else if resp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT });
+                            p.rect_filled(r, 0.0, if on { theme::active() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT });
                             p.circle_filled(egui::pos2(r.left() + 14.0, r.center().y), 4.0, status_color(&j.status));
                             let font = if on { crate::widgets::bold(theme::FONT_SIZE) } else { theme::font(theme::FONT_SIZE) };
                             let pr = ui.painter_at(egui::Rect::from_min_max(r.min, egui::pos2(r.right() - 30.0, r.bottom())));
-                            pr.text(egui::pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &j.name, font, theme::TEXT);
-                            p.text(egui::pos2(r.right() - 12.0, r.center().y), egui::Align2::RIGHT_CENTER, j.projects.len().to_string(), theme::font(11.0), theme::TEXT.gamma_multiply(0.5));
+                            pr.text(egui::pos2(r.left() + 26.0, r.center().y), egui::Align2::LEFT_CENTER, &j.name, font, theme::text());
+                            p.text(egui::pos2(r.right() - 12.0, r.center().y), egui::Align2::RIGHT_CENTER, j.projects.len().to_string(), theme::font(11.0), theme::text().gamma_multiply(0.5));
                             if resp.clicked() {
                                 self.current = i;
                                 self.history_open = None;
@@ -104,7 +104,7 @@ impl JobsDialog {
                     };
                     ui.horizontal(|ui| {
                         ui.set_height(theme::CONTROL_HEIGHT);
-                        ui.add(egui::Label::new(RichText::new(&j.name).font(crate::widgets::bold(theme::FONT_SIZE + 4.0)).color(theme::TEXT)).truncate());
+                        ui.add(egui::Label::new(RichText::new(&j.name).font(crate::widgets::bold(theme::FONT_SIZE + 4.0)).color(theme::text())).truncate());
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             if ui.add_enabled_ui(!j.projects.is_empty(), |ui| IconButton::new("export").text(i18n::t("Export All")).primary(true).tip(i18n::t("Write G-code for every project into the job's gcode folder (saved files; earlier G-code moves to history)")).show(ui)).inner.clicked() {
                                 act = Some(Act::ExportAll(j.path.clone()));
@@ -124,7 +124,7 @@ impl JobsDialog {
                         act = Some(Act::Notes(j.path.clone(), notes));
                     }
                     ui.horizontal(|ui| {
-                        ui.label(RichText::new(i18n::t("Projects")).family(crate::widgets::bold_family()).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Projects")).family(crate::widgets::bold_family()).color(theme::text_dim()));
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 2.0;
                             if IconButton::new("add").text(i18n::t("Add…")).tip(i18n::t("Copy an existing project file into this job")).show(ui).clicked() {
@@ -143,13 +143,13 @@ impl JobsDialog {
                             blank(ui, "board", i18n::t("No projects in this job"), i18n::t("Add an existing .tlp or start a new one. Export sends G-code to the job's gcode folder; the file name stays the same and older versions move to history."));
                         }
                         for p in &j.projects {
-                            egui::Frame::new().fill(theme::BG).stroke(egui::Stroke::new(1.0, theme::BORDER)).corner_radius(theme::RADIUS).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
+                            egui::Frame::new().fill(theme::bg()).stroke(egui::Stroke::new(1.0, theme::border())).corner_radius(theme::RADIUS).inner_margin(egui::Margin::symmetric(10, 8)).show(ui, |ui| {
                                 ui.set_width(w - 22.0);
                                 ui.spacing_mut().item_spacing = egui::vec2(8.0, 2.0);
                                 ui.horizontal(|ui| {
-                                    crate::icons::paint(ui, "board", egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 2.0), egui::vec2(16.0, 16.0)), 16.0, theme::TOOL_FILE);
+                                    crate::icons::paint(ui, "board", egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 2.0), egui::vec2(16.0, 16.0)), 16.0, theme::tool_file());
                                     ui.add_space(24.0);
-                                    ui.label(RichText::new(&p.name).family(crate::widgets::bold_family()).color(theme::TEXT));
+                                    ui.label(RichText::new(&p.name).family(crate::widgets::bold_family()).color(theme::text()));
                                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                                         ui.spacing_mut().item_spacing.x = 4.0;
                                         if IconButton::new("export").size(15.0).padding(3.0).tip(i18n::t("Export this project's G-code into the job (from the saved file)")).show(ui).clicked() {
@@ -160,22 +160,22 @@ impl JobsDialog {
                                         }
                                         ui.add_space(4.0);
                                         if p.revision > 0 {
-                                            ui.label(RichText::new(format!("rev {}", p.revision)).size(11.0).family(crate::widgets::bold_family()).color(theme::MODE_SIMULATE));
+                                            ui.label(RichText::new(format!("rev {}", p.revision)).size(11.0).family(crate::widgets::bold_family()).color(theme::mode_simulate()));
                                         }
                                         if p.stale {
-                                            ui.label(RichText::new(i18n::t("⚠ changed since export")).size(11.0).color(theme::WARNING));
+                                            ui.label(RichText::new(i18n::t("⚠ changed since export")).size(11.0).color(theme::warning()));
                                         }
                                     });
                                 });
                                 let line = i18n::tf("Saved {when}", &[("when", &p.modified)]) + &if p.exported.is_empty() { i18n::t("  ·  not exported yet").to_string() } else { i18n::tf("  ·  G-code {when} ({n} file(s))", &[("when", &p.exported), ("n", &p.files)]) };
-                                ui.add(egui::Label::new(RichText::new(line).size(11.0).color(theme::TEXT.gamma_multiply(0.7))).truncate());
+                                ui.add(egui::Label::new(RichText::new(line).size(11.0).color(theme::text().gamma_multiply(0.7))).truncate());
                                 if p.revision > 1 {
                                     let on = self.history_open.as_ref() == Some(&p.path);
                                     let r = ui.horizontal(|ui| {
                                         ui.spacing_mut().item_spacing.x = 2.0;
-                                        crate::icons::paint(ui, if on { "chevron-down" } else { "chevron-right" }, egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 1.0), egui::vec2(11.0, 11.0)), 11.0, theme::ACCENT);
+                                        crate::icons::paint(ui, if on { "chevron-down" } else { "chevron-right" }, egui::Rect::from_min_size(ui.cursor().min + egui::vec2(0.0, 1.0), egui::vec2(11.0, 11.0)), 11.0, theme::accent());
                                         ui.add_space(13.0);
-                                        ui.label(RichText::new(format!("{} earlier revision{} in history", p.revision - 1, if p.revision > 2 { "s" } else { "" })).size(11.0).color(theme::ACCENT));
+                                        ui.label(RichText::new(format!("{} earlier revision{} in history", p.revision - 1, if p.revision > 2 { "s" } else { "" })).size(11.0).color(theme::accent()));
                                     });
                                     if ui.interact(r.response.rect, ui.id().with(("hist", &p.path)), egui::Sense::click()).on_hover_cursor(egui::CursorIcon::PointingHand).clicked() {
                                         self.history_open = if on { None } else { Some(p.path.clone()) };
@@ -184,8 +184,8 @@ impl JobsDialog {
                                         for r in jobs.revisions(&p.path) {
                                             ui.horizontal(|ui| {
                                                 ui.add_space(14.0);
-                                                ui.add_sized([28.0, 16.0], egui::Label::new(RichText::new(format!("r{}", r.rev)).size(11.0).family(crate::widgets::bold_family()).color(theme::TEXT.gamma_multiply(0.8))));
-                                                ui.label(RichText::new(format!("{}  ·  {}", r.name, r.time)).size(11.0).color(theme::TEXT.gamma_multiply(0.7)));
+                                                ui.add_sized([28.0, 16.0], egui::Label::new(RichText::new(format!("r{}", r.rev)).size(11.0).family(crate::widgets::bold_family()).color(theme::text().gamma_multiply(0.8))));
+                                                ui.label(RichText::new(format!("{}  ·  {}", r.name, r.time)).size(11.0).color(theme::text().gamma_multiply(0.7)));
                                                 if IconButton::new("open").size(13.0).padding(2.0).tip(i18n::t("Show this revision in the file manager")).show(ui).clicked() {
                                                     act = Some(Act::Reveal(r.path.clone()));
                                                 }
@@ -197,7 +197,7 @@ impl JobsDialog {
                         }
                     });
                     if !self.note.is_empty() {
-                        ui.add(egui::Label::new(RichText::new(&self.note).size(11.0).color(theme::TEXT_DIM)).wrap());
+                        ui.add(egui::Label::new(RichText::new(&self.note).size(11.0).color(theme::text_dim())).wrap());
                     }
                 }));
             });
@@ -274,8 +274,8 @@ fn blank(ui: &mut egui::Ui, icon: &str, title: &str, detail: &str) {
     ui.vertical_centered(|ui| {
         ui.spacing_mut().item_spacing.y = 6.0;
         let (r, _) = ui.allocate_exact_size(egui::vec2(28.0, 28.0), egui::Sense::hover());
-        crate::icons::paint(ui, icon, r, 28.0, crate::theme::TEXT_DISABLED);
-        ui.label(RichText::new(title).family(crate::widgets::bold_family()).color(crate::theme::TEXT));
-        ui.add(egui::Label::new(RichText::new(detail).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap().halign(egui::Align::Center));
+        crate::icons::paint(ui, icon, r, 28.0, crate::theme::text_disabled());
+        ui.label(RichText::new(title).family(crate::widgets::bold_family()).color(crate::theme::text()));
+        ui.add(egui::Label::new(RichText::new(detail).size(11.0).color(crate::theme::text().gamma_multiply(0.6))).wrap().halign(egui::Align::Center));
     });
 }

@@ -45,8 +45,9 @@ impl Tour {
 
     pub fn steps(&self, doc: &Document) -> [Step; 5] {
         [
-            (i18n::t("Start with a drawing"), i18n::t("Draw with the tools on the left, import a file, or open the demo to see a finished job."), "demo", i18n::t("Open the demo"), !doc.shapes.is_empty() || !doc.reliefs.is_empty()),
+            // the machine first: feeds, board size and the G-code style follow from it (UX review 2026-11-27)
             (i18n::t("Pick your machine"), i18n::t("Feeds, board size and the G-code style follow it."), "machine", i18n::t("Choose machine…"), doc.material.machine.is_some()),
+            (i18n::t("Start with a drawing"), i18n::t("Draw with the tools on the left, import a file, or open the demo to see a finished job."), "demo", i18n::t("Open the demo"), !doc.shapes.is_empty() || !doc.reliefs.is_empty()),
             (i18n::t("Add a toolpath"), i18n::t("Select shapes, then choose what to cut: profile, pocket, V-carve…"), "tab:toolpaths", i18n::t("Add toolpath"), !doc.ops.is_empty()),
             (i18n::t("Watch it cut"), i18n::t("The simulation shows the finished board before any wood is cut."), "mode:Simulate", i18n::t("Simulate"), self.simulated),
             (i18n::t("Export the G-code"), i18n::t("Save the file for your machine. Safety problems are listed first."), "export", i18n::t("Export…"), self.exported),

@@ -51,6 +51,8 @@ struct ExportDlg {
     tile_overlap: String,
     /// also write a ghost run of every file: spindle off, bit raised above the board (remembered: store "export-ghost")
     ghost: bool,
+    /// the G-code style the plan was made for: picking another one in the dialog replans the files
+    post: String,
     #[cfg(not(target_arch = "wasm32"))]
     folder: Option<PathBuf>,
 }
@@ -169,6 +171,9 @@ pub struct App {
     /// Quit was asked for (⌘Q, app menu): on macOS the window's close button only hides the app
     quitting: bool,
     quit_frame: u64,
+    /// a quit asked for while something was still being saved: when it began (egui time); it goes on once the save lands
+    quit_wait: Option<f64>,
+    quit_force: bool, // that save never answered: stop waiting for it
     /// usage steps already sent this visit (`step`)
     steps: std::collections::BTreeSet<&'static str>,
     counted_open: bool,
@@ -205,6 +210,7 @@ pub struct App {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        theme::init();
         theme::apply(&cc.egui_ctx);
         gcarve_ui::i18n::init(); // before the fonts: Japanese / Chinese need the system CJK fallback
         crate::fonts::install(&cc.egui_ctx);
@@ -225,7 +231,7 @@ impl App {
         let mode = Mode::Design;
         let shot = std::env::var("GCARVE_SHOT").is_ok();
         let ui_state = if shot { UiState::default() } else { UiState::load() }; // screenshots use the stock layout (Qt: temp settings)
-        let prefs = if shot { dialogs::prefs::Prefs::default() } else { dialogs::prefs::Prefs::load() }; // screenshots: stock settings (Qt: temp settings)
+        let prefs = if shot { dialogs::prefs::Prefs { canvas_color: if theme::is_light() { 0xc8c8c8 } else { 0x262626 }, ..Default::default() } } else { dialogs::prefs::Prefs::load() }; // screenshots: stock settings (Qt: temp settings)
         gcarve_ui::help::init("fillinthe/gcarve", env!("CARGO_PKG_VERSION"));
         gcarve_ui::help::offer_crash_reports(); // "it stopped last time: tell us?" (crash.txt from the panic hooks)
         gcarve_ui::cloud::set_reports(crate::store::load("reports-off").as_deref() != Some("1")); // Preferences › Send problem reports
@@ -237,7 +243,7 @@ impl App {
             project_path: None,
             #[cfg(not(target_arch = "wasm32"))]
             jobs: crate::jobs::Jobs::load(),
-            doc_id: 1, cloud_saving: None, next_doc_id: 2, tabs: vec![None], cur: 0, recent: if cfg!(target_arch = "wasm32") { Vec::new() } else { files::recent() }, confirm: None, after_save: None, palette: Palette::default(), open_at_start: None, share_start: 0, title: String::new(), about_open: false, ops_before: None, counted_toolpath: false, quitting: false, quit_frame: 0, steps: Default::default(), counted_open: false, staff: false, smoke_step: 0, smoke_note: String::new(), guide: Default::default(), ui_state,
+            doc_id: 1, cloud_saving: None, next_doc_id: 2, tabs: vec![None], cur: 0, recent: if cfg!(target_arch = "wasm32") { Vec::new() } else { files::recent() }, confirm: None, after_save: None, palette: Palette::default(), open_at_start: None, share_start: 0, title: String::new(), about_open: false, ops_before: None, counted_toolpath: false, quitting: false, quit_frame: 0, quit_wait: None, quit_force: false, steps: Default::default(), counted_open: false, staff: false, smoke_step: 0, smoke_note: String::new(), guide: Default::default(), ui_state,
             #[cfg(all(target_os = "macos", not(test)))]
             mac_menu: Default::default(),
         };
@@ -383,6 +389,9 @@ impl App {
     /// Every frame: the current canvas takes the snap / grid settings; a change is saved, pushed to the account
     /// 1.5 s after the last edit (Qt prefsPush), and an empty untouched tab takes new board defaults at once.
     fn sync_prefs(&mut self, ctx: &egui::Context) {
+        if theme::follow_system(ctx) {
+            self.cam.prefs.apply(ctx, self.shot);
+        }
         let s = &self.cam.prefs.synced;
         self.canvas.snap_prefs = s.snap;
         self.canvas.grid = s.grid;
@@ -439,6 +448,10 @@ impl App {
         // per-document chrome
         self.shell.op_sel = None;
         self.shell.edit_for = None;
+        // an open toolpath form belongs to the drawing it was opened on: its toolpath number means nothing in another
+        // (error log 2026-11-30: editing toolpath 7, then New Tray opened a new tab, OK panicked on an empty list)
+        self.cam.op = None;
+        self.gen_draft = None;
         let (speed, backlit) = (self.player.speed, self.player.backlit);
         self.player = Player::default();
         self.player.speed = speed;
@@ -1496,6 +1509,9 @@ impl eframe::App for App {
         // only what is on screen is worked out, and while drawing only once the edits pause
         let n = self.canvas.doc.ops.len() + usize::from(matches!(draft, Some((None, _))));
         let (mut want, urgent) = self.paths_wanted(draft.as_ref(), n);
+        // what is drawn: only what is wanted now. `want` also keeps what is already worked out, and drawing that too
+        // left every toolpath on the drawing after a visit to Simulate or Export (UX review 2026-11-27)
+        let shown = want.clone();
         let fresh = self.gen_rev == self.canvas.rev && draft == self.gen_draft;
         if fresh {
             for (w, c) in want.iter_mut().zip(&self.gen_cov) {
@@ -1506,7 +1522,7 @@ impl eframe::App for App {
         let pause = if self.shot { 0.0 } else { GEN_PAUSE - (now - self.edit_at) };
         self.canvas.all_paths = self.all_paths;
         self.canvas.paths_old = !fresh;
-        self.canvas.paths_only = (!(urgent || self.all_paths)).then(|| want.clone());
+        self.canvas.paths_only = (!(urgent || self.all_paths)).then_some(shown);
         // a big drawing or a 3D toolpath can take seconds (and the web build has no second thread): work them out one
         // toolpath per frame behind a card that names it and fills a bar, so it never looks stuck (2026-11-19: a
         // Firefox user's 3D job froze the page with nothing on screen)
@@ -1872,11 +1888,28 @@ impl eframe::App for App {
         }
         // quitting with unsaved tabs: ask for each (Qt onClosing)
         let closing = ctx.input(|i| i.viewport().close_requested());
-        if self.quitting && !closing && self.confirm.is_none() && self.after_save.is_none() && self.frame > self.quit_frame + 2 {
+        if self.quitting && !closing && self.confirm.is_none() && self.after_save.is_none() && self.quit_wait.is_none() && self.frame > self.quit_frame + 2 {
             self.quitting = false; // the unsaved-work question was cancelled: the close button hides again
         }
+        let now = ctx.input(|i| i.time);
+        // never quit under a save: the quit waits for the upload's answer, then carries on (owner 2026-12-02)
+        // ponytail: after QUIT_WAIT s the save is taken for dead and the quit goes on; an unsaved drawing is still asked about below
+        self.quit_force &= self.cloud.saving();
+        let hold = self.cloud.saving() && !self.quit_force;
+        if let Some(t) = self.quit_wait.filter(|_| !closing) {
+            if hold && now - t < QUIT_WAIT {
+                busy_card(&ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("quit-wait"))), ctx.content_rect(), i18n::t("Saving… GCarve closes when it is done"), None);
+                ctx.request_repaint_after(std::time::Duration::from_millis(200));
+            } else {
+                (self.quit_wait, self.quit_force, self.quit_frame) = (None, hold, self.frame);
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+            }
+        }
         if closing && !self.shot && (self.quitting || !cfg!(all(target_os = "macos", not(test)))) {
-            if let Some(i) = (0..self.tabs.len()).find(|&i| if i == self.cur { self.canvas.dirty } else { self.tabs[i].as_ref().is_some_and(|d| d.canvas.dirty) }) {
+            if hold {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+                self.quit_wait.get_or_insert(now);
+            } else if let Some(i) = (0..self.tabs.len()).find(|&i| if i == self.cur { self.canvas.dirty } else { self.tabs[i].as_ref().is_some_and(|d| d.canvas.dirty) }) {
                 ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 self.switch_tab(i);
                 self.confirm = Some(Pending::Quit);
@@ -1926,20 +1959,20 @@ impl eframe::App for App {
         let can_export = !self.canvas.doc.ops.is_empty();
         shell::mode_bar(ui, &mut self.shell, self.mode, &title, &self.canvas, can_export, cfg!(all(target_os = "macos", not(test))));
 
-        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::BG)).show(ui, |ui| {
+        egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::bg())).show(ui, |ui| {
             let message = if self.simulating() && self.player.ready() { self.player.info.clone() } else { self.message.clone() };
             shell::status_bar(ui, &mut self.shell, &mut self.canvas, &mut self.cam.prefs.synced, &message, &self.status, has_ops);
         });
 
         let sel = self.canvas.selection_count();
         if self.left_open {
-            egui::Panel::left("rail").resizable(false).exact_size(if self.shell.rail_wide { 156.0 } else { 82.0 }).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin { left: 4, right: 5, top: 4, bottom: 4 })).show(ui, |ui| {
+            egui::Panel::left("rail").resizable(false).exact_size(if self.shell.rail_wide { 156.0 } else { 82.0 }).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin { left: 4, right: 5, top: 4, bottom: 4 })).show(ui, |ui| {
                 let tool = self.canvas.tool;
                 let paths = self.canvas.show_paths;
                 shell::rail(ui, &mut self.shell, self.mode, tool_id(tool), sel, paths);
             });
         } else {
-            egui::Panel::left("rail-folded").resizable(false).exact_size(18.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+            egui::Panel::left("rail-folded").resizable(false).exact_size(18.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                 if shell::folded(ui, true, i18n::t("the tool rail"), "") {
                     self.left_open = true;
                 }
@@ -1949,16 +1982,16 @@ impl eframe::App for App {
         // a toolpath form docks at the right, where the side panel was: the drawing narrows instead of being covered
         let dock = self.cam.op.is_some() && ctx.content_rect().width() >= 900.0;
         if dock {
-            egui::Panel::right("op-dock").resizable(false).exact_size(560.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+            egui::Panel::right("op-dock").resizable(false).exact_size(560.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                 self.cam.op_dock = Some(ui.max_rect());
                 ui.allocate_space(ui.available_size());
             });
         } else if self.right_open {
-            egui::Panel::right("inspector").default_size(310.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+            egui::Panel::right("inspector").default_size(310.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                 inspector::inspector(ui, &mut self.shell, &mut self.canvas, self.gen.as_ref());
             });
         } else {
-            egui::Panel::right("inspector-folded").resizable(false).exact_size(18.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+            egui::Panel::right("inspector-folded").resizable(false).exact_size(18.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                 if shell::folded(ui, false, i18n::t("the side panel"), "⇧⌘P") {
                     self.right_open = true;
                 }
@@ -1992,7 +2025,7 @@ impl eframe::App for App {
             if self.tabs.len() > 1 {
                 let labels = self.tab_labels();
                 let mut act = None;
-                egui::Panel::top("doctabs").resizable(false).exact_size(30.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+                egui::Panel::top("doctabs").resizable(false).exact_size(30.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                     act = tabs::strip(ui, &labels, self.cur);
                 });
                 match act {
@@ -2004,19 +2037,19 @@ impl eframe::App for App {
             }
             // the active tool's settings, above the drawing (as in Photoshop)
             if self.mode == Mode::Design && !simulating {
-                egui::Panel::top("tool-options").resizable(false).exact_size(36.0).frame(egui::Frame::new().fill(theme::PANEL).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 })).show(ui, |ui| {
+                egui::Panel::top("tool-options").resizable(false).exact_size(36.0).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin { left: 10, right: 10, top: 0, bottom: 0 })).show(ui, |ui| {
                     let look = shell::tool_look(tool_id(self.canvas.tool));
                     crate::tools::options_bar(ui, &mut self.canvas, look);
                 });
             }
-            egui::Panel::bottom("sheets").resizable(false).exact_size(28.0).frame(egui::Frame::new().fill(theme::PANEL)).show(ui, |ui| {
+            egui::Panel::bottom("sheets").resizable(false).exact_size(28.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
                 shell::sheet_tabs(ui, &mut self.shell, &self.canvas.doc, self.all_sheets);
             });
             egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
                 self.shell.canvas_rect = rect;
                 if simulating && self.view_3d {
-                    self.view3d.ui(ui, &self.player, self.canvas.show_paths);
+                    theme::over_canvas(|| self.view3d.ui(ui, &self.player, self.canvas.show_paths));
                     self.puck(ui.ctx(), true);
                     self.status = i18n::t("Drag to turn, scroll to zoom").to_string(); // fits the 230 px slot
                 } else {
@@ -2028,7 +2061,7 @@ impl eframe::App for App {
                         self.canvas.show_paths = false;
                     }
                     self.canvas.all_sheets = self.all_sheets && !simulating; // the simulation is of the active sheet
-                    self.status = self.canvas.ui(ui, self.gen.as_ref(), simulating.then_some(&self.player.view));
+                    self.status = theme::over_canvas(|| self.canvas.ui(ui, self.gen.as_ref(), simulating.then_some(&self.player.view)));
                     self.canvas.show_paths = previews;
                     self.puck(ui.ctx(), false);
                     if simulating && self.player.ready() {
@@ -2111,7 +2144,8 @@ impl eframe::App for App {
         }
         // owner 2026-11-22: say once what is sent, with the switch and the delete / privacy links (the same card in
         // every G app: gcarve_ui::cloud::data_notice); not in screenshots and UI tests
-        if !self.shot && !crate::store::frozen() && crate::store::load("data-notice-seen").is_none() && self.recover.is_none() {
+        // … once the Start a job card is gone: both at once stacked one card on the other (UX review 2026-11-27)
+        if !self.shot && !crate::store::frozen() && crate::store::load("data-notice-seen").is_none() && self.recover.is_none() && !self.shell.start_card {
             let mut on = gcarve_ui::cloud::reports_on();
             let done = gcarve_ui::cloud::data_notice(&ctx, &mut on, &|s| i18n::t(s));
             if on != gcarve_ui::cloud::reports_on() {
@@ -2283,7 +2317,7 @@ impl App {
             ui.add_space(6.0);
             ui.label(i18n::tf("CAM for CNC routers: design, toolpaths, simulation and G-code for {post_library} machine posts.", &[("post_library", &(gcarve_core::postdef::post_library().len()))]));
             ui.add_space(6.0);
-            ui.label(RichText::new(i18n::t("Fonts: Liberation Sans (SIL OFL). Single-line fonts: the Hershey Fonts, originally created by Dr. A. V. Hershey at the U. S. National Bureau of Standards; data format by James Hurt, Cognition, Inc.")).small().color(theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Fonts: Liberation Sans (SIL OFL). Single-line fonts: the Hershey Fonts, originally created by Dr. A. V. Hershey at the U. S. National Bureau of Standards; data format by James Hurt, Cognition, Inc.")).small().color(theme::text_dim()));
             ui.add_space(6.0);
             ui.horizontal(|ui| {
                 if ui.link("gcarve.app").clicked() {
@@ -2398,7 +2432,7 @@ impl App {
         let bar = egui::Rect::from_min_max(egui::pos2(rect.left() + 12.0, rect.bottom() - 48.0), egui::pos2(rect.right() - 12.0, rect.bottom() - 8.0));
         let ctx = ui.ctx().clone();
         ui.scope_builder(egui::UiBuilder::new().max_rect(bar), |ui| {
-            egui::Frame::new().fill(theme::PANEL).stroke(egui::Stroke::new(1.0, theme::BORDER)).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
+            egui::Frame::new().fill(theme::panel()).stroke(egui::Stroke::new(1.0, theme::border())).corner_radius(6).inner_margin(egui::Margin::symmetric(8, 6)).show(ui, |ui| {
                 ui.set_width(bar.width() - 16.0);
                 // SimBar.qml: flat ▶/❚❚ and ⏮, scrubber, mono time, speed, Finish, 3D, hide
                 ui.horizontal(|ui| {
@@ -2409,7 +2443,7 @@ impl App {
                     let r = ui.add_enabled(ready, B::new(if playing { "" } else { "▶" }).flat().min_width(36.0)).tip(if playing { i18n::t("Pause") } else { i18n::t("Watch the cut (restart when finished)") });
                     if playing {
                         for dx in [-3.0, 3.0] {
-                            ui.painter().rect_filled(egui::Rect::from_center_size(r.rect.center() + egui::vec2(dx, 0.0), egui::vec2(3.0, 11.0)), 1.0, theme::TEXT);
+                            ui.painter().rect_filled(egui::Rect::from_center_size(r.rect.center() + egui::vec2(dx, 0.0), egui::vec2(3.0, 11.0)), 1.0, theme::text());
                         }
                     }
                     if r.clicked() {
@@ -2459,7 +2493,7 @@ impl App {
         let before = self.view3d.show;
         let s = &mut self.view3d.show;
         ui.menu_button(i18n::t("Show ▾"), |ui| {
-            ui.label(RichText::new(i18n::t("Toolpaths")).color(theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Toolpaths")).color(theme::text_dim()));
             ui.radio_value(&mut s.paths, ShowPaths::All, i18n::t("All moves"));
             ui.radio_value(&mut s.paths, ShowPaths::Trail, i18n::t("Cut so far (tool trail)"));
             ui.radio_value(&mut s.paths, ShowPaths::Hidden, i18n::t("Hidden"));
@@ -2472,7 +2506,7 @@ impl App {
                 self.player.set_backlit(lit);
             }
             if !self.canvas.show_paths {
-                ui.label(RichText::new(i18n::t("The status bar's Paths switch is off: toolpaths stay hidden")).color(theme::TEXT_DIM).size(11.0));
+                ui.label(RichText::new(i18n::t("The status bar's Paths switch is off: toolpaths stay hidden")).color(theme::text_dim()).size(11.0));
             }
         })
         .response
@@ -2544,6 +2578,7 @@ impl App {
             tile_len: units::text(&self.canvas.doc, 24.0),
             tile_overlap: units::text(&self.canvas.doc, 1.0),
             ghost: !air_cut && crate::store::load("export-ghost").as_deref() == Some("1"),
+            post: self.canvas.doc.material.post.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             folder,
         });
@@ -2551,12 +2586,17 @@ impl App {
 
     fn export_ui(&mut self, ctx: &egui::Context) {
         let Some(mut d) = self.export.take() else { return };
-        let (mut ok, mut cancel, mut replan) = (false, false, false);
+        let (mut ok, mut cancel, mut replan, mut choose_post) = (false, false, false, false);
+        if d.post != self.canvas.doc.material.post {
+            d.post = self.canvas.doc.material.post.clone();
+            replan = true;
+        }
+        let post_name = self.posts.all().into_iter().find(|(p, _)| p.id == d.post).map_or_else(|| d.post.clone(), |(p, _)| p.name);
         let title = if d.air { i18n::t("Export Air-Cut Test") } else { i18n::t("Export G-code") };
         let mut open = true;
         crate::widgets::Dialog::new(title).id("export").open(&mut open).width(580.0).show(ctx, |ui| {
             ui.spacing_mut().item_spacing.y = 10.0;
-            let dim = |t: String| RichText::new(t).size(11.0).color(theme::TEXT_DIM);
+            let dim = |t: String| RichText::new(t).size(11.0).color(theme::text_dim());
             if d.air {
                 ui.add(egui::Label::new(i18n::t("Writes the job with every Z raised so the machine runs the whole program in the air. Zero Z on the material as usual. Files end in _AIRCUT and say AIR CUT TEST in the header.")).wrap());
                 ui.horizontal(|ui| {
@@ -2565,7 +2605,7 @@ impl App {
                 });
             }
             let head = if d.names.len() == 1 { "FILE".to_string() } else { format!("{} FILES (ONE PER BIT{}; CHANGE THE NAMES IF YOU LIKE)", d.names.len(), if d.tile { " AND TILE" } else { "" }) };
-            ui.label(RichText::new(head).size(11.0).font(crate::widgets::bold(11.0)).color(theme::TEXT_DIM));
+            ui.label(RichText::new(head).size(11.0).font(crate::widgets::bold(11.0)).color(theme::text_dim()));
             // many files (several bits × sheets × tiles): the list scrolls, the buttons stay in view
             egui::ScrollArea::vertical().max_height(250.0).show(ui, |ui| {
                 for (i, n) in d.names.iter_mut().enumerate() {
@@ -2577,13 +2617,20 @@ impl App {
                     }
                 }
             });
+            // the post, where VCarve users look for it: in the save dialog (UX review 2026-11-27)
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.label(i18n::t("G-code style")).on_hover_text(i18n::t("Post-processor: the dialect your controller reads (WinCNC, GRBL, Mach3…)"));
+                ui.label(RichText::new(&post_name).font(crate::widgets::bold(theme::FONT_SIZE)));
+                choose_post = ui.add(crate::widgets::Button::new(i18n::t("Choose…")).min_width(84.0)).clicked();
+            });
             #[cfg(not(target_arch = "wasm32"))]
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
                 ui.label(i18n::t("Save to"));
                 let (text, col) = match &d.folder {
-                    Some(f) => (f.display().to_string(), theme::TEXT),
-                    None => (i18n::t("Choose a folder…").to_string(), theme::WARNING),
+                    Some(f) => (f.display().to_string(), theme::text()),
+                    None => (i18n::t("Choose a folder…").to_string(), theme::warning()),
                 };
                 ui.allocate_ui(egui::vec2(580.0 - 60.0 - 90.0, 20.0), |ui| ui.add(egui::Label::new(RichText::new(text).color(col)).truncate()));
                 ui.add_space((580.0 - ui.min_rect().width() - 84.0).max(0.0));
@@ -2601,7 +2648,7 @@ impl App {
             if d.names.len() + usize::from(d.sheet) > 1 {
                 crate::widgets::checkbox(ui, &mut d.zip, i18n::t("Download everything as one .zip file"));
             } else {
-                ui.add(egui::Label::new(RichText::new(i18n::t("The file downloads to your browser's Downloads folder.")).size(12.0).color(theme::TEXT_DIM)).wrap());
+                ui.add(egui::Label::new(RichText::new(i18n::t("The file downloads to your browser's Downloads folder.")).size(12.0).color(theme::text_dim())).wrap());
             }
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
@@ -2620,14 +2667,14 @@ impl App {
                 crate::store::save("export-ghost", if d.ghost { "1" } else { "0" });
             }
             ui.horizontal_wrapped(|ui| {
-                ui.label(RichText::new(i18n::t("Simulate and air-cut new jobs first. No warranty;")).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Simulate and air-cut new jobs first. No warranty;")).small().color(theme::text_dim()));
                 ui.hyperlink_to(RichText::new("terms").small(), "https://gcarve.app/terms/#gcode");
             });
             if self.canvas.doc.material.machine.is_none() && self.canvas.doc.material.auto_feeds {
                 dialogs::no_machine_note(ui); // same as the toolpath dialogs
             }
             if !d.issues.is_empty() {
-                ui.add(egui::Label::new(RichText::new(i18n::t("The safety check found problems in this job. Fix them, or export anyway if you are sure:")).color(theme::WARNING).font(crate::widgets::bold(theme::FONT_SIZE))).wrap());
+                ui.add(egui::Label::new(RichText::new(i18n::t("The safety check found problems in this job. Fix them, or export anyway if you are sure:")).color(theme::warning()).font(crate::widgets::bold(theme::FONT_SIZE))).wrap());
                 for i in &d.issues {
                     ui.add(egui::Label::new(format!("• {}", i18n::msg(i))).wrap());
                 }
@@ -2641,13 +2688,16 @@ impl App {
             let right = ui.min_rect().right();
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 8.0;
-                let w = ui.painter().layout_no_wrap(go.to_string(), theme::font(theme::FONT_SIZE), theme::TEXT).size().x + 28.0;
+                let w = ui.painter().layout_no_wrap(go.to_string(), theme::font(theme::FONT_SIZE), theme::text()).size().x + 28.0;
                 ui.add_space((right - ui.cursor().left() - 84.0 - 8.0 - w.max(84.0)).max(0.0));
                 cancel |= ui.add(crate::widgets::Button::new(i18n::t("Cancel")).min_width(84.0)).clicked();
                 ok |= ui.add_enabled(can, crate::widgets::Button::new(go).primary(d.issues.is_empty()).min_width(84.0)).clicked();
             });
             ok |= can && ui.input(|i| i.key_pressed(egui::Key::Enter)) && ctx.memory(|m| m.focused().is_none());
         });
+        if choose_post {
+            self.shell.push("posts");
+        }
         if replan {
             if let Some(r) = self.export_files(self.export_raise(&d), self.export_tiling(&d)) {
                 d.names = r.files.iter().map(|f| f.filename.clone()).collect(); // Qt refreshPlan: names follow the new plan
@@ -2789,20 +2839,20 @@ impl App {
         let mut take = None;
         crate::widgets::Dialog::new(i18n::t("Shared with me")).id("shares").open(&mut open).close_footer().width(480.0).show(ctx, |ui| {
             if self.shares.is_empty() {
-                ui.label(RichText::new(i18n::t("Nothing waiting. When someone shares a project, bits or a machine with your email, it shows here.")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Nothing waiting. When someone shares a project, bits or a machine with your email, it shows here.")).color(theme::text_dim()));
             }
             for s in &self.shares {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.label(RichText::new(&s.name).family(crate::widgets::bold_family()));
                         let what = match s.kind.as_str() { "machines" => i18n::t("Machine"), "project" => i18n::t("Project"), _ => i18n::t("Bits") };
-                        ui.label(RichText::new(format!("{what} from {}", s.from)).small().color(theme::TEXT_DIM));
+                        ui.label(RichText::new(format!("{what} from {}", s.from)).small().color(theme::text_dim()));
                     });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(i18n::t("No thanks")).clicked() {
                             take = Some((s.id, false));
                         }
-                        if ui.add(egui::Button::new(if s.kind == "project" { i18n::t("Open") } else { i18n::t("Add to my library") }).fill(theme::ACCENT)).clicked() {
+                        if ui.add(egui::Button::new(egui::RichText::new(if s.kind == "project" { i18n::t("Open") } else { i18n::t("Add to my library") }).color(theme::ON_ACCENT)).fill(theme::accent())).clicked() {
                             take = Some((s.id, true));
                         }
                     });
@@ -2949,18 +2999,21 @@ impl GenStep {
     }
 }
 
+/// How long a quit waits for a save that never answers, seconds.
+const QUIT_WAIT: f64 = 60.0;
+
 /// The "please wait" card over `rect`: a title and a bar (`progress` 0..1, None = no number, the bar half full).
 fn busy_card(p: &egui::Painter, rect: egui::Rect, title: &str, progress: Option<f32>) {
     p.rect_filled(rect, 0.0, theme::canvas_bg().gamma_multiply(0.85));
     let card = egui::Rect::from_center_size(rect.center(), egui::vec2(320.0, 84.0));
-    p.rect_filled(card, 8.0, theme::PANEL);
-    p.text(card.center_top() + egui::vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, title, theme::font(14.0), theme::TEXT);
+    p.rect_filled(card, 8.0, theme::panel());
+    p.text(card.center_top() + egui::vec2(0.0, 24.0), egui::Align2::CENTER_CENTER, title, theme::font(14.0), theme::text());
     let bar = egui::Rect::from_min_size(card.left_bottom() + egui::vec2(24.0, -34.0), egui::vec2(card.width() - 48.0, 6.0));
-    p.rect_filled(bar, 3.0, theme::TEXT.gamma_multiply(0.15));
+    p.rect_filled(bar, 3.0, theme::text().gamma_multiply(0.15));
     let f = progress.unwrap_or(0.5);
-    p.rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * f.clamp(0.02, 1.0), bar.height())), 3.0, theme::MODE_SIMULATE);
+    p.rect_filled(egui::Rect::from_min_size(bar.min, egui::vec2(bar.width() * f.clamp(0.02, 1.0), bar.height())), 3.0, theme::mode_simulate());
     if let Some(f) = progress {
-        p.text(card.center_bottom() + egui::vec2(0.0, -14.0), egui::Align2::CENTER_CENTER, format!("{:.0}%", f * 100.0), theme::font(11.0), theme::TEXT_DIM);
+        p.text(card.center_bottom() + egui::vec2(0.0, -14.0), egui::Align2::CENTER_CENTER, format!("{:.0}%", f * 100.0), theme::font(11.0), theme::text_dim());
     }
 }
 
@@ -2975,6 +3028,13 @@ pub(crate) fn demo_project() -> Vec<u8> {
         }
         // the showcase lists the cut-out first; a real job cuts the part free last
         ops.sort_by_key(|op| op["name"] == "Cut out");
+    }
+    // plain GRBL, like a new drawing: a first export from the demo is never another machine's dialect
+    if let Some(m) = v["material"].as_object_mut() {
+        m.insert("post".into(), "grbl-in".into());
+    }
+    for sh in v["sheets"].as_array_mut().into_iter().flatten() {
+        sh["post"] = "grbl-in".into();
     }
     serde_json::to_vec(&v).unwrap_or_else(|_| raw.to_vec())
 }
@@ -3064,6 +3124,24 @@ impl App {
         self.full_gen();
         (self.export_files(0.0, None), self.gen.as_ref().map(|g| g.warnings.clone()).unwrap_or_default())
     }
+    /// ui_e2e.rs: open the toolpath form on toolpath i, as Edit does; whether a form is open
+    pub(crate) fn test_edit_op(&mut self, i: usize) {
+        self.cam.op = Some(dialogs::op::OpDialog::edit(&self.canvas.doc, i, &[]));
+    }
+    pub(crate) fn test_op_open(&self) -> bool {
+        self.cam.op.is_some()
+    }
+    pub(crate) fn test_new_tab(&mut self) {
+        self.new_tab();
+    }
+    /// ui_e2e.rs: start a cloud save against `base`; is a quit waiting for a save
+    pub(crate) fn test_cloud_save(&mut self, ctx: &egui::Context, base: &str) {
+        self.cloud.base = base.into();
+        self.cloud.save_project(ctx, "", "x", None, "{}");
+    }
+    pub(crate) fn test_quit_waiting(&self) -> bool {
+        self.quit_wait.is_some()
+    }
     /// ui_e2e.rs: open a project as File › Open does
     pub(crate) fn test_open(&mut self, name: &str, bytes: &[u8]) {
         self.open_picked(files::Picked { name: name.into(), bytes: bytes.to_vec(), path: None, import: false });
@@ -3133,7 +3211,7 @@ impl App {
             }
             // the first-time guide ticks the steps the demo covers (a drawing, a toolpath) and still has the rest to do
             let ticks: Vec<bool> = self.shell.tour.steps(&self.canvas.doc).iter().map(|s| s.4).collect();
-            if !(ticks[0] && ticks[2]) || ticks.iter().all(|t| *t) {
+            if !(ticks[1] && ticks[2]) || ticks.iter().all(|t| *t) { // [1] the drawing, [2] a toolpath ([0] is the machine)
                 return say(format!("SMOKE FAIL stage 1: first-time guide steps {ticks:?}"));
             }
             self.smoke_note = format!("{made} toolpaths {cut} moves {files} files {tiled} tiled");

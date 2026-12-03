@@ -83,16 +83,16 @@ impl ProjectsDialog {
         }
         crate::widgets::Dialog::new(i18n::t("Open or save")).open(&mut open).close_footer().width(620.0).show(ctx, |ui| {
             // a file from this computer first: people coming from VCarve have their .crv files there
-            egui::Frame::new().fill(theme::TEXT.gamma_multiply(0.05)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
+            egui::Frame::new().fill(theme::text().gamma_multiply(0.05)).corner_radius(8.0).inner_margin(12.0).show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal(|ui| {
                     if ui.add(crate::widgets::Button::new(i18n::t("Open a file from this computer…")).primary(true).min_width(250.0)).clicked() {
                         act = Some(Action::FromComputer);
                     }
-                    ui.label(RichText::new(i18n::t("or drop it anywhere on the window")).color(theme::TEXT_DIM));
+                    ui.label(RichText::new(i18n::t("or drop it anywhere on the window")).color(theme::text_dim()));
                 });
                 ui.add_space(4.0);
-                ui.label(RichText::new(i18n::t("GCarve projects (.tlp), VCarve projects (.crv), SVG, DXF, DWG, PDF, Illustrator, pictures and G-code (.tap, .nc, .gcode)")).small().color(theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("GCarve projects (.tlp), VCarve projects (.crv), SVG, DXF, DWG, PDF, Illustrator, pictures and G-code (.tap, .nc, .gcode)")).small().color(theme::text_dim()));
             });
             ui.add_space(8.0);
             // breadcrumb + new folder
@@ -103,7 +103,7 @@ impl ProjectsDialog {
                 }
                 for part in self.folder.clone().split('/').filter(|p| !p.is_empty()) {
                     path = join(&path, part);
-                    ui.label(RichText::new("›").color(theme::TEXT_DIM));
+                    ui.label(RichText::new("›").color(theme::text_dim()));
                     if ui.link(part).clicked() {
                         self.folder = path.clone();
                     }
@@ -135,16 +135,16 @@ impl ProjectsDialog {
             }
             if cloud.error == "sign in required" {
                 // not a mistake of the visitor's: say what an account gives instead
-                ui.label(RichText::new(i18n::t("Sign in (free) to keep projects online, in folders, on every computer.")).color(theme::TEXT_DIM));
+                ui.label(RichText::new(i18n::t("Sign in (free) to keep projects online, in folders, on every computer.")).color(theme::text_dim()));
             } else if !cloud.error.is_empty() {
-                ui.label(RichText::new(&cloud.error).color(theme::DANGER));
+                ui.label(RichText::new(&cloud.error).color(theme::danger()));
             }
             if let Some((used, max, n, max_n)) = cloud.storage.filter(|s| s.1 > 0) {
                 // what the plan allows, so a full account is no surprise
                 let mb = |b: u64| format!("{:.1} MB", b as f64 / 1_048_576.0);
                 ui.horizontal(|ui| {
-                    ui.add(egui::ProgressBar::new((used as f32 / max as f32).clamp(0.0, 1.0)).desired_width(160.0).fill(if used * 10 >= max * 9 { theme::WARNING } else { theme::ACCENT }));
-                    ui.label(RichText::new(format!("{} of {} · {n} of {max_n} projects", mb(used), mb(max))).small().color(theme::TEXT_DIM));
+                    ui.add(egui::ProgressBar::new((used as f32 / max as f32).clamp(0.0, 1.0)).desired_width(160.0).fill(if used * 10 >= max * 9 { theme::warning() } else { theme::accent() }));
+                    ui.label(RichText::new(format!("{} of {} · {n} of {max_n} projects", mb(used), mb(max))).small().color(theme::text_dim()));
                 });
             }
             ui.separator();
@@ -156,15 +156,15 @@ impl ProjectsDialog {
                 if subs.is_empty() && here.is_empty() {
                     let r = ui.max_rect();
                     let msg = if cloud.busy > 0 { i18n::t("Loading…") } else if self.folder.is_empty() { i18n::t("No cloud projects yet") } else { i18n::t("Empty folder: save a project here") };
-                    ui.painter().text(egui::pos2(r.center().x, r.top() + 130.0), egui::Align2::CENTER_CENTER, msg, theme::font(theme::FONT_SIZE), theme::TEXT_DIM);
+                    ui.painter().text(egui::pos2(r.center().x, r.top() + 130.0), egui::Align2::CENTER_CENTER, msg, theme::font(theme::FONT_SIZE), theme::text_dim());
                 }
-                if !self.folder.is_empty() && row(ui, "open", "..", i18n::t("Up one folder"), theme::TEXT_DIM).clicked() {
+                if !self.folder.is_empty() && row(ui, "open", "..", i18n::t("Up one folder"), theme::text_dim()).clicked() {
                     self.folder = parent(&self.folder).to_string();
                 }
                 for f in subs {
                     let n = cloud.projects.iter().filter(|p| p.folder == *f || p.folder.starts_with(&format!("{f}/"))).count();
                     let leaf = f.rsplit('/').next().unwrap_or(f);
-                    let resp = row(ui, "open", leaf, &format!("{n} project(s)"), theme::TEXT);
+                    let resp = row(ui, "open", leaf, &format!("{n} project(s)"), theme::text());
                     if resp.clicked() {
                         self.folder = f.clone();
                     }
@@ -179,7 +179,7 @@ impl ProjectsDialog {
                 }
                 for p in here {
                     let when = chrono::DateTime::from_timestamp(p.updated, 0).map(|d| d.with_timezone(&chrono::Local).format("%b %-d, %H:%M").to_string()).unwrap_or_default();
-                    let col = if p.id == current { theme::ACCENT } else { theme::TEXT };
+                    let col = if p.id == current { theme::accent() } else { theme::text() };
                     if let Some((id, mut n)) = self.rename.take_if(|(id, _)| *id == p.id) {
                         let mut keep = true;
                         ui.horizontal(|ui| {
@@ -201,7 +201,7 @@ impl ProjectsDialog {
                     }
                     if self.picked.as_deref() == Some(&p.id) {
                         let r = egui::Rect::from_min_size(ui.cursor().min, egui::vec2(ui.available_width(), 30.0));
-                        ui.painter().rect_filled(r, 4.0, theme::ACTIVE);
+                        ui.painter().rect_filled(r, 4.0, theme::active());
                     }
                     let resp = row(ui, "save", &p.name, &format!("{when} · {} KB", (p.size + 1023) / 1024), col);
                     if resp.double_clicked() {
@@ -228,14 +228,14 @@ impl ProjectsDialog {
                             }
                         });
                         ui.separator();
-                        if ui.button(RichText::new(i18n::t("Delete…")).color(theme::DANGER)).clicked() {
+                        if ui.button(RichText::new(i18n::t("Delete…")).color(theme::danger())).clicked() {
                             self.confirm_delete = Some(p.id.clone());
                             ui.close();
                         }
                     });
                     if self.confirm_delete.as_deref() == Some(&p.id) {
                         ui.horizontal(|ui| {
-                            ui.label(RichText::new(i18n::tf("Delete “{name}” from the cloud?", &[("name", &p.name)])).color(theme::DANGER));
+                            ui.label(RichText::new(i18n::tf("Delete “{name}” from the cloud?", &[("name", &p.name)])).color(theme::danger()));
                             if ui.button(i18n::t("Delete")).clicked() {
                                 cloud.delete_project(ctx, &p.id);
                                 cloud.refresh(ctx);
@@ -268,7 +268,7 @@ impl ProjectsDialog {
                 }
             });
             // hint on its own line: next to the two links it was cut off
-            ui.label(RichText::new(i18n::t("Click to pick · double-click to open · right-click to rename, move or delete")).small().color(theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Click to pick · double-click to open · right-click to rename, move or delete")).small().color(theme::text_dim()));
             ui.horizontal(|ui| {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.link(i18n::t("Download .tlp")).on_hover_text(i18n::t("Save a copy to this computer")).clicked() {
@@ -300,11 +300,11 @@ fn row(ui: &mut egui::Ui, icon: &str, name: &str, detail: &str, col: egui::Color
     let w = ui.available_width();
     let (rect, resp) = ui.allocate_exact_size(egui::vec2(w, 30.0), egui::Sense::click());
     if resp.hovered() {
-        ui.painter().rect_filled(rect, 4.0, theme::ROW_HOVER);
+        ui.painter().rect_filled(rect, 4.0, theme::row_hover());
     }
-    crate::icons::paint(ui, icon, egui::Rect::from_min_size(rect.left_top() + egui::vec2(8.0, 7.0), egui::vec2(16.0, 16.0)), 16.0, theme::TEXT_DIM);
+    crate::icons::paint(ui, icon, egui::Rect::from_min_size(rect.left_top() + egui::vec2(8.0, 7.0), egui::vec2(16.0, 16.0)), 16.0, theme::text_dim());
     ui.painter().text(egui::pos2(rect.left() + 32.0, rect.center().y), egui::Align2::LEFT_CENTER, name, theme::font(13.0), col);
-    ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, detail, theme::font(11.0), theme::TEXT_DIM);
+    ui.painter().text(egui::pos2(rect.right() - 8.0, rect.center().y), egui::Align2::RIGHT_CENTER, detail, theme::font(11.0), theme::text_dim());
     resp
 }
 

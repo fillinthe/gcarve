@@ -87,7 +87,7 @@ pub fn swatches(ui: &mut egui::Ui, colors: &[[u8; 3]], on: Option<[u8; 3]>, remo
         for &c in colors {
             let (r, resp) = ui.allocate_exact_size(Vec2::splat(20.0), Sense::click());
             let sel = on == Some(c);
-            ui.painter().rect(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]), Stroke::new(if sel { 2.0 } else { 1.0 }, if sel { theme::ACCENT } else { theme::BORDER_STRONG }), egui::StrokeKind::Inside);
+            ui.painter().rect(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]), Stroke::new(if sel { 2.0 } else { 1.0 }, if sel { theme::accent() } else { theme::border_strong() }), egui::StrokeKind::Inside);
             let resp = resp.on_hover_text(hex(c));
             if resp.clicked() {
                 hit = Some(c);
@@ -123,7 +123,7 @@ pub fn editor(ui: &mut egui::Ui, id: &str, c: &mut [u8; 3]) -> bool {
     }
     ui.horizontal(|ui| {
         let (r, _) = ui.allocate_exact_size(Vec2::new(28.0, 20.0), Sense::hover());
-        ui.painter().rect(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]), Stroke::new(1.0, theme::BORDER_STRONG), egui::StrokeKind::Inside);
+        ui.painter().rect(r, 3.0, Color32::from_rgb(c[0], c[1], c[2]), Stroke::new(1.0, theme::border_strong()), egui::StrokeKind::Inside);
         // hex: kept as typed while the box has focus, read on Enter / leaving it
         let key = egui::Id::new(("hex", id));
         let mut text: String = ui.data_mut(|d| d.get_temp(key)).unwrap_or_else(|| hex(*c));
@@ -144,7 +144,7 @@ pub fn editor(ui: &mut egui::Ui, id: &str, c: &mut [u8; 3]) -> bool {
         }
     });
     let num = |ui: &mut egui::Ui, label: &str, v: &mut f32, max: f32, unit: &str| {
-        ui.label(RichText::new(label).color(theme::TEXT_DIM));
+        ui.label(RichText::new(label).color(theme::text_dim()));
         ui.add(egui::DragValue::new(v).range(0.0..=max).speed(1.0).max_decimals(0).suffix(unit)).changed()
     };
     ui.horizontal(|ui| {

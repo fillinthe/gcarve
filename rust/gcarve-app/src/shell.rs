@@ -22,8 +22,8 @@ pub enum Mode {
 impl Mode {
     pub fn color(self) -> Color32 {
         match self {
-            Mode::Design => theme::MODE_DESIGN,
-            Mode::Simulate => theme::MODE_SIMULATE,
+            Mode::Design => theme::mode_design(),
+            Mode::Simulate => theme::mode_simulate(),
         }
     }
 }
@@ -98,8 +98,8 @@ pub fn def(id: &str) -> (&'static str, &'static str, &'static str) {
         "close" => ("close", i18n::t("Close"), i18n::t("Close open vectors")),
         "paths" => ("eye", i18n::t("Paths"), i18n::t("Show / hide the toolpath previews so you can edit vectors (⇧⌘T)")),
         "width" => ("offset", i18n::t("Width"), i18n::t("Show / hide the cut-width bands")),
-        "sim" => ("simulate", i18n::t("Carve"), i18n::t("Carve the board with all toolpaths (⌘R)")),
-        "watch" => ("simulate", i18n::t("Watch"), i18n::t("Watch the cut at machine speed (⇧⌘R)")),
+        "sim" => ("simulate", i18n::t("Result"), i18n::t("Carve the board with all toolpaths (⌘R)")),
+        "watch" => ("simulate", i18n::t("Play"), i18n::t("Watch the cut at machine speed (⇧⌘R)")),
         "vars" => ("variable", i18n::t("Vars"), i18n::t("Variables (⇧⌘E): named values you can use in any size field")),
         "tools" => ("layers", i18n::t("Bits"), i18n::t("Tool library")),
         "posts" => ("export", i18n::t("Posts"), i18n::t("Post-processors")),
@@ -338,16 +338,16 @@ fn icon_btn(ui: &mut egui::Ui, sh: &mut Shell, id: &str, on: bool) {
 /// `search`: the command search sits here (macOS, where the menus are in the screen's menu bar)
 pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canvas: &Canvas, can_export: bool, search: bool) {
     let (can_undo, can_redo) = (canvas.doc.can_undo(), canvas.doc.can_redo());
-    egui::Panel::top("modebar").frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 8, right: 8, top: 1, bottom: 2 })).show(ui, |ui| {
+    egui::Panel::top("modebar").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 8, right: 8, top: 1, bottom: 2 })).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
         ui.horizontal(|ui| {
             ui.set_height(28.0);
             // phones: no name or title, icon-only buttons, so undo / mode / export fit in one row
             let phone = ui.ctx().content_rect().width() < 600.0;
             if !phone {
-                ui.label(RichText::new(i18n::t("GCarve")).family(crate::widgets::bold_family()).size(14.0).color(Color32::WHITE));
+                ui.label(RichText::new(i18n::t("GCarve")).family(crate::widgets::bold_family()).size(14.0).color(crate::theme::text_strong()));
                 ui.add_space(4.0);
-                ui.add(egui::Label::new(RichText::new(title).color(theme::TEXT.gamma_multiply(0.6))).truncate());
+                ui.add(egui::Label::new(RichText::new(title).color(theme::text().gamma_multiply(0.6))).truncate());
                 ui.add_space(6.0);
                 theme::vsep(ui, 22.0);
                 ui.add_space(4.0);
@@ -364,7 +364,7 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
                 }
                 ui.add_space(6.0);
                 if !phone && donate_shown() {
-                    let r = IconButton::new("heart").tint(theme::ORANGE).tip(i18n::t("Support GCarve: donate (opens gcarve.app). Right-click to hide this button.")).show(ui);
+                    let r = IconButton::new("heart").tint(theme::text_dim()).tip(i18n::t("Support GCarve: donate (opens gcarve.app). Right-click to hide this button.")).show(ui);
                     if r.clicked() {
                         sh.push("donate");
                     }
@@ -388,7 +388,7 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
                 let mid = ui.ctx().content_rect().center().x;
                 let x = if mid - pill_w / 2.0 > avail.left() + 8.0 && mid + pill_w / 2.0 < avail.right() - 8.0 { mid } else { avail.center().x };
                 let pill = egui::Rect::from_center_size(egui::pos2(x, avail.center().y), egui::vec2(pill_w, 32.0));
-                ui.painter().rect(pill, 8.0, theme::FIELD, egui::Stroke::new(1.0, theme::BORDER), egui::StrokeKind::Inside);
+                ui.painter().rect(pill, 8.0, theme::field(), egui::Stroke::new(1.0, theme::border()), egui::StrokeKind::Inside);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(pill.shrink2(egui::vec2(3.0, 0.0))).layout(egui::Layout::left_to_right(egui::Align::Center)));
                 child.spacing_mut().item_spacing.x = 2.0;
                 // (the shortcut key, 1 / 3, is in the tip: beside the name it read as a count)
@@ -405,7 +405,7 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
 }
 
 fn text_w(ui: &egui::Ui, s: &str, size: f32) -> f32 {
-    ui.painter().layout_no_wrap(s.to_owned(), theme::font(size), theme::TEXT).size().x
+    ui.painter().layout_no_wrap(s.to_owned(), theme::font(size), theme::text()).size().x
 }
 
 /// The one collapse / expand control for every panel (Qt CollapseButton.qml): same size everywhere, the chevron
@@ -460,8 +460,8 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
                     (id, icon, name.to_string(), format!("{name} ({key})"), tint, accent, true, current == id)
                 })
                 .collect();
-            all.push(("import", "open", i18n::t("Import").into(), i18n::t("Import SVG / DXF / PDF / AI / STL into this document").into(), theme::TOOL_FILE, theme::TOOL_FILE, true, false));
-            all.push(("nest", "nest", i18n::t("Nest").into(), i18n::t("Pack the selected parts onto the board").into(), theme::TOOL_FILE, theme::TOOL_FILE, sel > 0, false));
+            all.push(("import", "open", i18n::t("Import").into(), i18n::t("Import SVG / DXF / PDF / AI / STL into this document").into(), theme::tool_file(), theme::tool_file(), true, false));
+            all.push(("nest", "nest", i18n::t("Nest").into(), i18n::t("Pack the selected parts onto the board").into(), theme::tool_file(), theme::tool_file(), sel > 0, false));
             for row in all.chunks(cols) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 1.0;
@@ -472,12 +472,12 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
             }
         }
         Mode::Simulate => {
-            let g = theme::MODE_SIMULATE;
-            item(ui, sh, "sim", "simulate", i18n::t("Carve"), i18n::t("Carve the board with all toolpaths (⌘R)"), g, g, true, false);
-            item(ui, sh, "watch", "simulate", i18n::t("Watch"), i18n::t("Watch the cut at machine speed (⇧⌘R)"), g, g, true, false);
-            item(ui, sh, "view3d", "board", "3D", i18n::t("Orbit the carved board (⌘3)"), theme::GROUP_VIEW, theme::GROUP_VIEW, true, false);
-            item(ui, sh, "paths", "eye", i18n::t("Paths"), i18n::t("Show / hide the toolpath lines over the simulation"), theme::GROUP_VIEW, theme::GROUP_VIEW, true, paths_on);
-            item(ui, sh, "tool:measure", "measure", i18n::t("Measure"), i18n::t("Measure on the carved board (M)"), theme::TOOL_MEASURE, theme::TOOL_MEASURE, true, current == "tool:measure");
+            let g = theme::mode_simulate();
+            item(ui, sh, "sim", "simulate", i18n::t("Result"), i18n::t("Carve the board with all toolpaths (⌘R)"), g, g, true, false);
+            item(ui, sh, "watch", "simulate", i18n::t("Play"), i18n::t("Watch the cut at machine speed (⇧⌘R)"), g, g, true, false);
+            item(ui, sh, "view3d", "board", "3D", i18n::t("Orbit the carved board (⌘3)"), theme::group_view(), theme::group_view(), true, false);
+            item(ui, sh, "paths", "eye", i18n::t("Toolpaths"), i18n::t("Show / hide the toolpath lines over the simulation"), theme::group_view(), theme::group_view(), true, paths_on);
+            item(ui, sh, "tool:measure", "measure", i18n::t("Measure"), i18n::t("Measure on the carved board (M)"), theme::tool_measure(), theme::tool_measure(), true, current == "tool:measure");
         }
     });
 }
@@ -519,13 +519,14 @@ pub fn sheet_tabs(ui: &mut egui::Ui, sh: &mut Shell, doc: &Document, all: bool) 
                         }
                         let count = doc.shapes.iter().filter(|s| s.sheet as usize == i).count();
                         let name = crate::shell::sheet_name(doc, i);
-                        let label = if count > 0 { format!("{name}  {count}") } else { name.clone() };
-                        let galley = ui.painter().layout_no_wrap(label, theme::font(12.0), theme::TEXT);
+                        // the vector count only on hover: "Sheet 1  18" read as a sheet number (UX review 2026-11-27)
+                        let galley = ui.painter().layout_no_wrap(name.clone(), theme::font(12.0), theme::text());
                         let (r, resp) = ui.allocate_exact_size(egui::vec2(galley.size().x + 24.0, 24.0), egui::Sense::click());
+                        let resp = resp.on_hover_text(i18n::tf("{count} vectors", &[("count", &count)]));
                         let r = r.translate(egui::vec2(0.0, 1.5));
-                        let fill = if current { theme::RAISED } else if resp.hovered() { theme::ROW_HOVER } else { Color32::TRANSPARENT };
-                        ui.painter().rect(r, 5.0, fill, egui::Stroke::new(1.0, if current { theme::BORDER_STRONG } else { Color32::TRANSPARENT }), egui::StrokeKind::Inside);
-                        ui.painter().galley(r.center() - galley.size() / 2.0, galley, if current { theme::TEXT } else { theme::TEXT.gamma_multiply(0.7) });
+                        let fill = if current { theme::raised() } else if resp.hovered() { theme::row_hover() } else { Color32::TRANSPARENT };
+                        ui.painter().rect(r, 5.0, fill, egui::Stroke::new(1.0, if current { theme::border_strong() } else { Color32::TRANSPARENT }), egui::StrokeKind::Inside);
+                        ui.painter().galley(r.center() - galley.size() / 2.0, galley, if current { theme::text() } else { theme::text().gamma_multiply(0.7) });
                         // the active tab comes into view when it changes (another sheet picked elsewhere)
                         if current && sh.tabs_seen != Some(i) {
                             resp.scroll_to_me(None);
@@ -641,13 +642,13 @@ pub fn status_bar(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, synced
             }
             theme::vsep(ui, 18.0);
             if has_ops {
-                if !phone && IconButton::new("offset").text(i18n::t("Width")).active(canvas.show_width).tip(i18n::t("Show / hide cut-width bands")).show(ui).clicked() {
+                if !phone && IconButton::new("offset").text(i18n::t("Cut width")).active(canvas.show_width).tip(i18n::t("Show / hide cut-width bands")).show(ui).clicked() {
                     canvas.show_width = !canvas.show_width;
                 }
                 // which toolpaths the drawing shows (and works out) while you edit: Paths off / Picked / All (right to
                 // left here, so they read Paths · Picked · All); Simulate always cuts every toolpath
                 if !phone {
-                    let opts = [(i18n::t("All"), "all", canvas.all_paths, i18n::t("Every toolpath, worked out again a moment after each edit")), (i18n::t("Picked"), "picked", !canvas.all_paths, i18n::t("Only the toolpath you click in the Toolpaths list, or the one open in its dialog"))];
+                    let opts = [(i18n::t("All"), "all", canvas.all_paths, i18n::t("Every toolpath, worked out again a moment after each edit")), (i18n::t("Selected"), "picked", !canvas.all_paths, i18n::t("Only the toolpath you click in the Toolpaths list, or the one open in its dialog"))];
                     for (label, cmd, on, tip) in opts {
                         let r = ui.add_enabled(canvas.show_paths, egui::Button::selectable(canvas.show_paths && on, RichText::new(label).size(12.0)));
                         if r.on_hover_text(tip).on_disabled_hover_text(crate::i18n::t("Paths are off: nothing is drawn or worked out while you edit")).clicked() {
@@ -655,17 +656,17 @@ pub fn status_bar(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, synced
                         }
                     }
                 }
-                if IconButton::new(if canvas.show_paths { "eye" } else { "eye-off" }).text(i18n::t("Paths")).active(canvas.show_paths).tip(i18n::t("Toolpaths on the drawing (⇧⌘T). Off: nothing is drawn or worked out while you edit; Simulate still cuts them all")).show(ui).clicked() {
+                if IconButton::new(if canvas.show_paths { "eye" } else { "eye-off" }).text(i18n::t("Toolpaths")).active(canvas.show_paths).tip(i18n::t("Toolpaths on the drawing (⇧⌘T). Off: nothing is drawn or worked out while you edit; Simulate still cuts them all")).show(ui).clicked() {
                     sh.push("paths");
                 }
             }
             // Qt: the message fills the space after the cursor readout, left-aligned
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                 // a problem was just shown: one click to tell us (the error goes along)
-                if gcarve_ui::help::recent_problem(ui.input(|i| i.time)).is_some() && ui.add(egui::Button::new(RichText::new(i18n::t("Report this…")).size(11.0).color(theme::DANGER)).small()).on_hover_text(i18n::t("Send this problem to the people building GCarve, with the error and your version")).clicked() {
+                if gcarve_ui::help::recent_problem(ui.input(|i| i.time)).is_some() && ui.add(egui::Button::new(RichText::new(i18n::t("Report this…")).size(11.0).color(theme::danger())).small()).on_hover_text(i18n::t("Send this problem to the people building GCarve, with the error and your version")).clicked() {
                     sh.push("reportproblem");
                 }
-                ui.add(egui::Label::new(RichText::new(message).color(theme::TEXT.gamma_multiply(0.8))).truncate());
+                ui.add(egui::Label::new(RichText::new(message).color(theme::text().gamma_multiply(0.8))).truncate());
             });
         });
     });
@@ -685,11 +686,11 @@ pub fn empty_state(ui: &mut egui::Ui, sh: &mut Shell, rect: egui::Rect, doc: &Do
     let card = egui::Rect::from_center_size(rect.center(), egui::vec2(w, h));
     let mut outer = ui.new_child(egui::UiBuilder::new().max_rect(egui::Rect::from_min_size(card.left_top(), egui::vec2(w, rect.bottom() - card.top()))).layout(egui::Layout::top_down(egui::Align::Min)));
     outer.set_clip_rect(card.intersect(rect));
-    let r = egui::Frame::new().fill(theme::PANEL.gamma_multiply(0.97)).stroke(egui::Stroke::new(1.0, theme::BORDER)).corner_radius(10).inner_margin(20).show(&mut outer, |c| {
+    let r = egui::Frame::new().fill(theme::panel().gamma_multiply(0.97)).stroke(egui::Stroke::new(1.0, theme::border())).corner_radius(10).inner_margin(20).show(&mut outer, |c| {
         c.set_width(w - 40.0);
         c.spacing_mut().item_spacing = egui::vec2(6.0, 8.0);
         c.horizontal(|c| {
-            c.label(RichText::new(i18n::t("Start a job")).font(crate::widgets::bold(18.0)).color(Color32::WHITE));
+            c.label(RichText::new(i18n::t("Start a job")).font(crate::widgets::bold(18.0)).color(crate::theme::text_strong()));
             c.with_layout(egui::Layout::right_to_left(egui::Align::Center), |c| {
                 if IconButton::new("dismiss").tip(i18n::t("Close")).show(c).clicked() {
                     sh.push("startcard:close");
@@ -706,7 +707,7 @@ pub fn empty_state(ui: &mut egui::Ui, sh: &mut Shell, rect: egui::Rect, doc: &Do
             } else {
                 i18n::tf("Pick your machine, then draw or bring a drawing in. Board: {size}.", &[("size", &size)])
             }
-        }).color(theme::TEXT.gamma_multiply(0.65))).wrap());
+        }).color(theme::text().gamma_multiply(0.65))).wrap());
         c.add_space(6.0);
         c.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = egui::vec2(6.0, 6.0);
@@ -723,23 +724,23 @@ pub fn empty_state(ui: &mut egui::Ui, sh: &mut Shell, rect: egui::Rect, doc: &Do
             }
         });
         c.add_space(10.0);
-        c.label(RichText::new(i18n::t("OR START FROM A READY PROJECT")).size(11.0).color(theme::TEXT.gamma_multiply(0.45)));
+        c.label(RichText::new(i18n::t("OR START FROM A READY PROJECT")).size(11.0).color(theme::text().gamma_multiply(0.45)));
         crate::inspector::starter_buttons(c, sh);
         if !recent.is_empty() {
             c.add_space(10.0);
-            c.label(RichText::new(i18n::t("RECENT")).size(11.0).color(theme::TEXT.gamma_multiply(0.45)));
+            c.label(RichText::new(i18n::t("RECENT")).size(11.0).color(theme::text().gamma_multiply(0.45)));
             for (i, path) in recent.iter().enumerate() {
                 let mut parts = path.rsplit(['/', '\\']);
                 let name = parts.next().unwrap_or(path);
                 let folder = parts.next().unwrap_or("");
                 let (r, resp) = c.allocate_exact_size(egui::vec2(c.available_width(), 30.0), egui::Sense::click());
                 if resp.hovered() {
-                    c.painter().rect_filled(r, 4.0, theme::ROW_HOVER);
+                    c.painter().rect_filled(r, 4.0, theme::row_hover());
                 }
-                let g = c.painter().text(r.left_center() + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, name, theme::font(12.0), theme::TEXT);
+                let g = c.painter().text(r.left_center() + egui::vec2(6.0, 0.0), egui::Align2::LEFT_CENTER, name, theme::font(12.0), theme::text());
                 // same file name in several folders: say which folder
                 if recent.iter().filter(|p| p.rsplit(['/', '\\']).next() == Some(name)).count() > 1 {
-                    c.painter().text(egui::pos2(g.right() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, format!("in {folder}"), theme::font(11.0), theme::TEXT_DIM);
+                    c.painter().text(egui::pos2(g.right() + 8.0, r.center().y), egui::Align2::LEFT_CENTER, format!("in {folder}"), theme::font(11.0), theme::text_dim());
                 }
                 if resp.tip(path.as_str()).clicked() {
                     sh.push(format!("recent:{i}"));
@@ -752,14 +753,14 @@ pub fn empty_state(ui: &mut egui::Ui, sh: &mut Shell, rect: egui::Rect, doc: &Do
             {
                 let id = c.id().with("dont-show");
                 let hot = c.ctx().data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
-                let r = c.add(egui::Label::new(RichText::new(i18n::t("Don't show again")).size(11.0).color(theme::ACCENT.gamma_multiply(if hot { 1.0 } else { 0.75 }))).sense(egui::Sense::click()));
+                let r = c.add(egui::Label::new(RichText::new(i18n::t("Don't show again")).size(11.0).color(theme::accent().gamma_multiply(if hot { 1.0 } else { 0.75 }))).sense(egui::Sense::click()));
                 c.ctx().data_mut(|d| d.insert_temp(id, r.hovered()));
                 let r = r.on_hover_cursor(egui::CursorIcon::PointingHand).tip(i18n::t("View › Start Card brings it back"));
                 if r.clicked() {
                     sh.push("startcard");
                 }
             }
-            c.add(egui::Label::new(RichText::new(theme::keys(i18n::t("Tip: press ⌘K to find any command by name."))).size(11.0).color(theme::TEXT.gamma_multiply(0.45))).truncate());
+            c.add(egui::Label::new(RichText::new(theme::keys(i18n::t("Tip: press ⌘K to find any command by name."))).size(11.0).color(theme::text().gamma_multiply(0.45))).truncate());
         }));
     });
     ui.ctx().data_mut(|d| d.insert_temp(id, r.response.rect.height()));
@@ -946,13 +947,15 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
             s.item(i18n::t("Add Variable"), "", true, "var:add");
         });
         top(i18n::t("Toolpaths"), &mut |s| {
-            s.sub(i18n::t("New Toolpath"), sel > 0, &mut |s| {
+            // open with or without a selection, like the side panel's tiles: the dialog asks for the shapes (UX review
+            // 2026-11-27: greyed out here while the tiles worked)
+            s.sub(i18n::t("New Toolpath"), true, &mut |s| {
                 for (i, key) in ["⇧⌘P", "⇧⌘K", "⇧⌘D", "⇧⌘V", "⇧⌘B", "⇧⌘I", "⇧⌘F"].iter().enumerate() {
                     let key = if i == 0 { "" } else { key }; // ⇧⌘P is the side panel (Qt binds it twice)
-                    s.item(&i18n::tf("New {kind}…", &[("kind", &i18n::t(KINDS[i].0))]), key, sel > 0, &format!("kind:{i}"));
+                    s.item(&i18n::tf("New {kind}…", &[("kind", &i18n::t(KINDS[i].0))]), key, true, &format!("kind:{i}"));
                 }
                 for i in [8, 9, 10, 11] {
-                    s.item(&i18n::tf("New {kind}…", &[("kind", &i18n::t(KINDS[i].0))]), "", sel > 0, &format!("kind:{i}"));
+                    s.item(&i18n::tf("New {kind}…", &[("kind", &i18n::t(KINDS[i].0))]), "", true, &format!("kind:{i}"));
                 }
             });
             s.item(i18n::t("Suggest Toolpaths…"), "", !canvas.doc.shapes.is_empty(), "suggest");

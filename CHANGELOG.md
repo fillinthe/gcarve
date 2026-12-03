@@ -2,6 +2,21 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.42 (2026-12-02)
+
+New
+- A light look: Preferences › Appearance offers Dark (as before), Light, or Match the system.
+- Adding a bit takes three steps: Tool Library › Add a bit…, pick the kind, pick the size, then take a plain bit with suggested feeds or a maker's bit of exactly that size.
+- The Export dialog shows the G-code style and lets you change it there. New drawings start with plain GRBL until you choose a machine.
+- Toolpath dialogs show the cutting depths above the bit, Job Setup asks for units and size first, and several labels are plainer (Toolpaths, Selected, Cut width, Play).
+- The command search also finds tools by the names VCarve uses.
+
+Fixes
+- Quitting while a save is still on its way to your account waits for it ("Saving… GCarve closes when it is done") and then closes. After a minute with no answer it closes anyway.
+- Editing a toolpath and then starting a wizard that opens a new drawing could stop the app when OK was pressed. The toolpath form now closes when another drawing comes up.
+- An SVG that holds only a picture says so, and suggests tracing it or drawing over it.
+- Dropdowns show the hand pointer, and button text keeps the color it is painted with.
+
 ## 0.1.41 (2026-11-27)
 
 Fixes

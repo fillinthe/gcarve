@@ -140,7 +140,7 @@ impl MachineBrowser {
         let mut open = true;
         crate::widgets::Dialog::new(i18n::t("Choose your machine")).id("machine-browser").open(&mut open).close_footer().width(960.0).show(ctx, |ui| {
             if let Some(s) = status() {
-                ui.label(RichText::new(s).color(theme::TEXT_DIM));
+                ui.label(RichText::new(s).color(theme::text_dim()));
                 return;
             }
             let cat = get();
@@ -181,7 +181,7 @@ impl MachineBrowser {
             ui.horizontal_top(|ui| {
                 ui.vertical(|ui| {
                     ui.set_width(560.0);
-                    ui.label(RichText::new(if hits.len() == 1 { i18n::t("1 machine").to_string() } else { i18n::tf("{n} machines", &[("n", &crate::widgets::thousands(hits.len()))]) }).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(if hits.len() == 1 { i18n::t("1 machine").to_string() } else { i18n::tf("{n} machines", &[("n", &crate::widgets::thousands(hits.len()))]) }).small().color(theme::text_dim()));
                     let list_h = crate::widgets::list_height(ui, 112.0); // search row, class chips, the count
                     egui::ScrollArea::vertical().id_salt("mb-list").max_height(list_h).min_scrolled_height(list_h).show_rows(ui, 44.0, hits.len(), |ui, range| {
                         ui.spacing_mut().item_spacing.y = 0.0;
@@ -191,19 +191,19 @@ impl MachineBrowser {
                             let on = self.selected == Some(i);
                             let p = ui.painter();
                             if on || resp.hovered() {
-                                p.rect_filled(r, 4.0, if on { theme::ACTIVE } else { theme::ROW_HOVER });
+                                p.rect_filled(r, 4.0, if on { theme::active() } else { theme::row_hover() });
                             }
                             let pc = ui.painter_at(egui::Rect::from_min_max(r.left_top(), pos2(r.right() - 110.0, r.bottom())));
-                            pc.text(pos2(r.left() + 10.0, r.top() + 6.0), egui::Align2::LEFT_TOP, m.title(), theme::font(12.0), Color32::WHITE);
+                            pc.text(pos2(r.left() + 10.0, r.top() + 6.0), egui::Align2::LEFT_TOP, m.title(), theme::font(12.0), theme::text_strong());
                             let sp = m.spindles.get(m.default_spindle()).map(spindle_text).unwrap_or_default();
                             let ctl = m.controllers.iter().find(|c| c.default == Some(true)).or(m.controllers.first()).map(|c| c.name.clone()).unwrap_or_default();
                             let sub = [size_text(m), sp, ctl].into_iter().filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" · ");
-                            pc.text(pos2(r.left() + 10.0, r.top() + 24.0), egui::Align2::LEFT_TOP, sub, theme::font(11.0), theme::TEXT_DIM);
+                            pc.text(pos2(r.left() + 10.0, r.top() + 24.0), egui::Align2::LEFT_TOP, sub, theme::font(11.0), theme::text_dim());
                             let cls = CLASSES.iter().find(|c| c.0 == m.class).map_or("", |c| crate::i18n::t(c.1));
-                            p.text(pos2(r.right() - 10.0, r.top() + 8.0), egui::Align2::RIGHT_TOP, cls, theme::font(11.0), theme::TEXT);
+                            p.text(pos2(r.right() - 10.0, r.top() + 8.0), egui::Align2::RIGHT_TOP, cls, theme::font(11.0), theme::text());
                             if m.tool_change.kind.starts_with("atc") {
                                 let slots = m.tool_change.slots.map(|n| format!("ATC · {n}")).unwrap_or_else(|| "ATC".into());
-                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, slots, theme::font(10.0), theme::MODE_TOOLPATHS);
+                                p.text(pos2(r.right() - 10.0, r.top() + 25.0), egui::Align2::RIGHT_TOP, slots, theme::font(10.0), theme::mode_toolpaths());
                             }
                             if resp.clicked() || resp.double_clicked() {
                                 if self.selected != Some(i) {
@@ -223,23 +223,23 @@ impl MachineBrowser {
                     ui.set_width(360.0);
                     let Some(m) = self.selected.and_then(|i| cat.machines.get(i)) else {
                         ui.add_space(60.0);
-                        ui.label(RichText::new(i18n::t("Pick your machine to see its details.\nIts spindle and feed limits keep suggested feeds safe, and its controller sets the post-processor.")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Pick your machine to see its details.\nIts spindle and feed limits keep suggested feeds safe, and its controller sets the post-processor.")).color(theme::text_dim()));
                         return;
                     };
-                    ui.label(RichText::new(m.title()).size(15.0).family(crate::widgets::bold_family()).color(Color32::WHITE));
-                    ui.label(RichText::new(CLASSES.iter().find(|c| c.0 == m.class).map_or(m.class.as_str(), |c| crate::i18n::t(c.1))).small().color(theme::TEXT_DIM));
+                    ui.label(RichText::new(m.title()).size(15.0).family(crate::widgets::bold_family()).color(theme::text_strong()));
+                    ui.label(RichText::new(CLASSES.iter().find(|c| c.0 == m.class).map_or(m.class.as_str(), |c| crate::i18n::t(c.1))).small().color(theme::text_dim()));
                     ui.add_space(6.0);
                     egui::Grid::new("mb-spec").num_columns(2).spacing(vec2(14.0, 4.0)).show(ui, |ui| {
-                        ui.label(RichText::new(i18n::t("Work area")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Work area")).color(theme::text_dim()));
                         let z = m.work_area_in.z.map(|z| format!(" · Z {} in", trim(z))).unwrap_or_default();
                         ui.label(format!("{}{z}", size_text(m)));
                         ui.end_row();
                         if let Some(f) = m.max_feed_ipm.xy.or(m.rapid_ipm.xy) {
-                            ui.label(RichText::new(i18n::t("Max feed")).color(theme::TEXT_DIM));
+                            ui.label(RichText::new(i18n::t("Max feed")).color(theme::text_dim()));
                             ui.label(format!("{f:.0} in/min"));
                             ui.end_row();
                         }
-                        ui.label(RichText::new(i18n::t("Tool changes")).color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Tool changes")).color(theme::text_dim()));
                         ui.label(if m.tool_change.kind.starts_with("atc") { m.tool_change.slots.map_or(i18n::t("Automatic (ATC)").into(), |n| i18n::tf("Automatic, {n} slots", &[("n", &n)])) } else { i18n::t("Manual").into() });
                         ui.end_row();
                     });
@@ -256,7 +256,7 @@ impl MachineBrowser {
                     ui.add_space(6.0);
                     ui.label(RichText::new(i18n::t("Controller")).family(crate::widgets::bold_family()));
                     if m.controllers.is_empty() {
-                        ui.label(RichText::new(i18n::t("Not published: the post stays as it is (choose one in Job Setup).")).small().color(theme::TEXT_DIM));
+                        ui.label(RichText::new(i18n::t("Not published: the post stays as it is (choose one in Job Setup).")).small().color(theme::text_dim()));
                     }
                     for (k, c) in m.controllers.iter().enumerate() {
                         let post = c.gcarve_post.as_deref().map(post_name).unwrap_or_else(|| i18n::t("no built-in post: keeps yours").into());
@@ -267,7 +267,7 @@ impl MachineBrowser {
                         ui.hyperlink_to(RichText::new(i18n::t("Maker's specs")).small(), src);
                     }
                     ui.add_space(10.0);
-                    if ui.add(egui::Button::new(RichText::new(i18n::t("Use this machine")).color(Color32::WHITE)).fill(theme::ACCENT)).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(i18n::t("Use this machine")).color(Color32::WHITE)).fill(theme::accent())).clicked() {
                         pick = Some(self.choice(m));
                     }
                 });

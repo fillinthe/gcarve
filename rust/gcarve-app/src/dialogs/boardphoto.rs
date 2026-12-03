@@ -57,7 +57,7 @@ impl BoardPhotoDialog {
             } else {
                 RichText::new(i18n::t("All four corners set: OK straightens the photo onto the board")).strong()
             });
-            ui.label(RichText::new(i18n::t("Take the photo from above, the whole board in view; any angle works. Bottom = the edge where the X/Y zero is set (bottom-left corner).")).small().color(crate::theme::TEXT_DIM));
+            ui.label(RichText::new(i18n::t("Take the photo from above, the whole board in view; any angle works. Bottom = the edge where the X/Y zero is set (bottom-left corner).")).small().color(crate::theme::text_dim()));
             // the photo, fitted
             let room = egui::vec2(720.0, 460.0);
             let k = (room.x / self.w as f32).min(room.y / self.h as f32);
@@ -75,10 +75,10 @@ impl BoardPhotoDialog {
                 if line.len() == 4 {
                     line.push(line[0]);
                 }
-                p.add(egui::Shape::line(line, Stroke::new(2.0, crate::theme::ACCENT)));
+                p.add(egui::Shape::line(line, Stroke::new(2.0, crate::theme::accent())));
             }
             for (i, q) in pts.iter().enumerate() {
-                p.circle_filled(*q, 6.0, crate::theme::ACCENT);
+                p.circle_filled(*q, 6.0, crate::theme::accent());
                 p.text(*q + egui::vec2(8.0, -8.0), egui::Align2::LEFT_BOTTOM, format!("{}", i + 1), crate::theme::font(13.0), Color32::WHITE);
             }
             ui.horizontal(|ui| {

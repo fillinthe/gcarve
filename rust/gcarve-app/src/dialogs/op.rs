@@ -441,7 +441,7 @@ impl OpDialog {
                         ui.vertical(|ui| {
                         ui.set_max_width(wide);
                         if shapes == 0 {
-                            ui.add(egui::Label::new(RichText::new(i18n::t("Click shapes on the canvas (Shift adds), or pick a layer")).color(crate::theme::ORANGE)).wrap());
+                            ui.add(egui::Label::new(RichText::new(i18n::t("Click shapes on the canvas (Shift adds), or pick a layer")).color(crate::theme::orange())).wrap());
                         }
                         ui.horizontal(|ui| {
                             if shapes > 0 {
@@ -458,6 +458,22 @@ impl OpDialog {
                         });
                         ui.end_row();
                     }
+                    // depths first, then the bit: the order of VCarve's toolpath forms (UX review 2026-11-27: the depth sat
+                    // below the bit and its feeds)
+                    let depth_first = !fixed && !v_like && !is_relief && !is_chamfer && !is_prism && !matches!(k, OpType::Photo | OpType::Texture);
+                    if depth_first {
+                        ui.label(unit_label(i18n::t("Cut depth"), doc));
+                        self.f.ui(ui, "depth", doc);
+                        ui.end_row();
+                        if !is_drill {
+                            ui.label(unit_label(if is_bore { i18n::t("Depth per revolution") } else { i18n::t("Pass depth") }, doc));
+                            ui.horizontal(|ui| {
+                                self.f.ui(ui, "stepdown", doc);
+                                hint(ui, i18n::t("0 = the bit's own pass depth"));
+                            });
+                            ui.end_row();
+                        }
+                    }
                     ui.label(i18n::t("Tool"));
                     ui.horizontal(|ui| {
                         tool_combo(ui, "tool", &mut self.op.tool, &doc.tools, None, (wide - 70.0).min(280.0)); // room for Bits… beside it
@@ -468,9 +484,9 @@ impl OpDialog {
                         let slot = doc.tools.get(self.op.tool.max(0) as usize).map_or(0, |t| t.slot);
                         if crate::toollib::machine_slots(doc) > 0 {
                             let text = if slot > 0 { i18n::tf("ATC slot {slot}", &[("slot", &(super::tools::slot_text(slot)))]) } else { i18n::t("No ATC slot: set it in the Tool Library").into() };
-                            ui.label(RichText::new(text).family(crate::widgets::bold_family()).color(if slot > 0 { crate::theme::ACCENT } else { crate::theme::ORANGE }));
+                            ui.label(RichText::new(text).family(crate::widgets::bold_family()).color(if slot > 0 { crate::theme::accent() } else { crate::theme::orange() }));
                         } else if slot > 0 {
-                            ui.label(RichText::new(format!("slot {}", super::tools::slot_text(slot))).small().color(crate::theme::TEXT_DIM));
+                            ui.label(RichText::new(format!("slot {}", super::tools::slot_text(slot))).small().color(crate::theme::text_dim()));
                         }
                     });
                     ui.end_row();
@@ -596,7 +612,7 @@ impl OpDialog {
                         }
                         let refs: Vec<(i32, &str)> = names.iter().map(|(i, s)| (*i, s.as_str())).collect();
                         if refs.is_empty() {
-                            ui.label(RichText::new(i18n::t("No 3D models: import an STL in Toolpaths > 3D Models")).color(crate::theme::ORANGE));
+                            ui.label(RichText::new(i18n::t("No 3D models: import an STL in Toolpaths > 3D Models")).color(crate::theme::orange()));
                         } else {
                             if !refs.iter().any(|(i, _)| *i == self.op.relief) {
                                 self.op.relief = refs[0].0;
@@ -693,7 +709,7 @@ impl OpDialog {
                         ui.label("");
                         ui.vertical(|ui| {
                             ui.set_width(col);
-                            ui.label(RichText::new(i18n::t("⚠ This toolpath needs a V-bit: pick one above (nothing is cut with this tool).")).color(crate::theme::ORANGE));
+                            ui.label(RichText::new(i18n::t("⚠ This toolpath needs a V-bit: pick one above (nothing is cut with this tool).")).color(crate::theme::orange()));
                         });
                         ui.end_row();
                     }
@@ -718,7 +734,7 @@ impl OpDialog {
                             ui.end_row();
                         }
                     }
-                    if !v_like && !is_relief && !(is_chamfer && self.by_width) {
+                    if !depth_first && !v_like && !is_relief && !(is_chamfer && self.by_width) {
                         ui.label(unit_label(if is_prism { i18n::t("Max depth") } else if is_chamfer { i18n::t("V depth") } else { i18n::t("Cut depth") }, doc));
                         self.f.ui(ui, "depth", doc);
                         ui.end_row();
@@ -778,11 +794,11 @@ impl OpDialog {
                         });
                         ui.end_row();
                     }
-                    if !is_drill && !v_like && !is_relief {
+                    if !depth_first && !is_drill && !v_like && !is_relief {
                         ui.label(unit_label(if is_bore { i18n::t("Depth per revolution") } else { i18n::t("Pass depth") }, doc));
                         ui.horizontal(|ui| {
                             self.f.ui(ui, "stepdown", doc);
-                            hint(ui, i18n::t("0 = tool's"));
+                            hint(ui, i18n::t("0 = the bit's own pass depth"));
                         });
                         ui.end_row();
                     }
@@ -1095,8 +1111,8 @@ impl OpDialog {
             let op = self.apply(&host.canvas.doc);
             host.canvas.doc.checkpoint();
             match self.index {
-                Some(i) => host.canvas.doc.ops[i] = op,
-                None => host.canvas.doc.ops.push(op),
+                Some(i) if i < host.canvas.doc.ops.len() => host.canvas.doc.ops[i] = op,
+                _ => host.canvas.doc.ops.push(op),
             }
             host.canvas.touch();
             return false;

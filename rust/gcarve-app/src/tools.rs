@@ -137,7 +137,7 @@ fn options_row(ui: &mut eframe::egui::Ui, canvas: &mut Canvas, look: (&'static s
         };
         // the hint takes what room is left; on a narrow window it goes
         if ui.available_width() > 220.0 {
-            ui.add(egui::Label::new(egui::RichText::new(hint).color(theme::TEXT_DIM)).truncate());
+            ui.add(egui::Label::new(egui::RichText::new(hint).color(theme::text_dim())).truncate());
         }
     });
 }
@@ -851,7 +851,7 @@ impl Canvas {
                             let a = view.to_screen(self.press_w);
                             let r = egui::Rect::from_two_pos(a, b);
                             let window = b.x >= a.x;
-                            let col = if window { theme::ACCENT } else { theme::ORANGE };
+                            let col = if window { theme::accent() } else { theme::orange() };
                             painter.rect_stroke(r, 0.0, Stroke::new(1.0, col), egui::StrokeKind::Inside);
                             painter.rect_filled(r, 0.0, col.gamma_multiply(0.15));
                             if resp.drag_stopped() && self.tool == Tool::Nodes {
@@ -912,7 +912,7 @@ impl Canvas {
                     let preview = self.preview_shape();
                     if let Some(c) = &preview {
                         let pts = self.screen_pts(&view, c);
-                        painter.add(Shape::closed_line(pts, Stroke::new(1.0, theme::ACCENT)));
+                        painter.add(Shape::closed_line(pts, Stroke::new(1.0, theme::accent())));
                     }
                     let (a, b) = (self.box_a, self.box_b);
                     status = if radial {
@@ -950,7 +950,7 @@ impl Canvas {
                     if let Some(sn) = hover_snap {
                         pts.push(view.to_screen(sn.to));
                     }
-                    painter.add(Shape::line(pts, Stroke::new(1.0, theme::ACCENT)));
+                    painter.add(Shape::line(pts, Stroke::new(1.0, theme::accent())));
                     status = format!("{status}   {} points · click the start or double-click to finish, Delete takes back the last point, Esc cancels", self.poly.len());
                 }
             }
@@ -991,13 +991,13 @@ impl Canvas {
                         }
                     }
                     let pts = self.screen_pts(&view, &c);
-                    painter.add(Shape::line(pts, Stroke::new(1.0, theme::ACCENT)));
+                    painter.add(Shape::line(pts, Stroke::new(1.0, theme::accent())));
                     for n in &self.pen.nodes {
                         let p = view.to_screen(n.p);
-                        painter.circle_stroke(p, 3.0, Stroke::new(1.0, theme::ACCENT));
+                        painter.circle_stroke(p, 3.0, Stroke::new(1.0, theme::accent()));
                         for (has, h) in [(n.has_in, n.inh), (n.has_out, n.out)] {
                             if has {
-                                painter.line_segment([p, view.to_screen(h)], Stroke::new(1.0, theme::TEXT_DIM));
+                                painter.line_segment([p, view.to_screen(h)], Stroke::new(1.0, theme::text_dim()));
                             }
                         }
                     }
@@ -1023,7 +1023,7 @@ impl Canvas {
                 if let (Some(sn), false) = (hover_snap, self.arc_pts.is_empty()) {
                     if let Some(c) = arc_shape(self.arc_mode, &self.arc_pts, sn.to) {
                         let pts = self.screen_pts(&view, &c);
-                        painter.add(Shape::line(pts, Stroke::new(1.0, theme::ACCENT)));
+                        painter.add(Shape::line(pts, Stroke::new(1.0, theme::accent())));
                     }
                 }
                 let next = match (self.arc_mode, self.arc_pts.len()) {
@@ -1047,7 +1047,7 @@ impl Canvas {
                         }
                     }
                     let pts: Vec<egui::Pos2> = self.freehand.iter().map(|p| view.to_screen(*p)).collect();
-                    painter.add(Shape::line(pts, Stroke::new(1.5, theme::ACCENT)));
+                    painter.add(Shape::line(pts, Stroke::new(1.5, theme::accent())));
                     status = format!("{status}   draw; end where you started to close the shape");
                     if resp.drag_stopped() {
                         let stroke = std::mem::take(&mut self.freehand);
@@ -1076,9 +1076,9 @@ impl Canvas {
                 if let Some(&a) = self.measure.first() {
                     let b = self.measure.get(1).copied().or(hover_snap.map(|s| s.to)).unwrap_or(a);
                     self.measure_seg = Some((a, b));
-                    painter.add(Shape::dashed_line(&[view.to_screen(a), view.to_screen(b)], Stroke::new(1.0, theme::ORANGE), 4.0, 3.0));
-                    painter.circle_filled(view.to_screen(a), 3.0, theme::ORANGE);
-                    painter.circle_filled(view.to_screen(b), 3.0, theme::ORANGE);
+                    painter.add(Shape::dashed_line(&[view.to_screen(a), view.to_screen(b)], Stroke::new(1.0, theme::orange()), 4.0, 3.0));
+                    painter.circle_filled(view.to_screen(a), 3.0, theme::orange());
+                    painter.circle_filled(view.to_screen(b), 3.0, theme::orange());
                     let d = &self.doc;
                     status = if self.measure.len() == 2 { self.measure_text.clone() } else { format!("{status}   Distance {}", units::fmt(d, dist(a, b))) };
                 }
@@ -1097,10 +1097,10 @@ impl Canvas {
                 if self.dim_pts.len() < 2 {
                     match pick {
                         Some((_, _, Some((p, q)))) => {
-                            painter.line_segment([view.to_screen(p), view.to_screen(q)], Stroke::new(3.0, theme::ACCENT)); // this side will be taken
+                            painter.line_segment([view.to_screen(p), view.to_screen(q)], Stroke::new(3.0, theme::accent())); // this side will be taken
                         }
                         Some((at, _, None)) => {
-                            painter.circle_filled(view.to_screen(at), 5.0, theme::ACCENT); // this corner will be taken
+                            painter.circle_filled(view.to_screen(at), 5.0, theme::accent()); // this corner will be taken
                         }
                         None => {}
                     }
@@ -1222,7 +1222,7 @@ impl Canvas {
                 if let (Some(&v), Some(hw)) = (self.dim_pts.first(), hover_w) {
                     let to = hover_snap.map(|s| s.to).unwrap_or(hw);
                     if self.dim_pts.len() == 1 {
-                        painter.add(Shape::dashed_line(&[view.to_screen(v), view.to_screen(to)], Stroke::new(1.0, theme::ACCENT), 4.0, 3.0));
+                        painter.add(Shape::dashed_line(&[view.to_screen(v), view.to_screen(to)], Stroke::new(1.0, theme::accent()), 4.0, 3.0));
                     } else {
                         let a = self.dim_pts[1];
                         let r = (dist(v, a).min(dist(v, to)) * 0.6).clamp(0.05, 2.0);

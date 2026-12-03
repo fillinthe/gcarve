@@ -33,6 +33,15 @@ static CANVAS: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(
 pub fn canvas_bg() -> Color32 {
     c(CANVAS.load(std::sync::atomic::Ordering::Relaxed))
 }
+/// Draw what sits on the drawing / 3D area: inside, the colour functions answer for that background (a dark one in
+/// the light look, or the other way round), so labels and flat buttons on it stay readable.
+pub fn over_canvas<R>(f: impl FnOnce() -> R) -> R {
+    let bg = canvas_bg();
+    let was = LIGHT.swap(bg.r() as u16 + bg.g() as u16 + bg.b() as u16 > 380, std::sync::atomic::Ordering::Relaxed);
+    let r = f();
+    LIGHT.store(was, std::sync::atomic::Ordering::Relaxed);
+    r
+}
 pub fn set_canvas_bg(rgb: u32) {
     CANVAS.store(rgb & 0xffffff, std::sync::atomic::Ordering::Relaxed);
 }
@@ -53,6 +62,128 @@ pub const TOOL_MEASURE: Color32 = c(0xffd34d);
 pub const TOOL_TEXT: Color32 = c(0xff9f1a);
 pub const TOOL_FILE: Color32 = c(0xb8bec8);
 
+// ---- light look (2026-12-02, asked for in the inbox) ---------------------------------------------------------------
+// The constants above are the dark look, kept for the apps that only have that one. An app with a light look reads
+// every colour through the functions below (`theme::text()` for `theme::TEXT`): they answer for the look in use.
+static LIGHT: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+static LOOK: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+/// The user's choice (store key "look": dark | light | system). Dark unless they chose otherwise.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Look {
+    Dark,
+    Light,
+    /// what the computer or browser is set to
+    System,
+}
+const LOOKS: [(Look, &str, &str); 3] = [(Look::Dark, "dark", "Dark"), (Look::Light, "light", "Light"), (Look::System, "system", "Match the system")]; // i18n
+pub fn look() -> Look {
+    LOOKS[LOOK.load(std::sync::atomic::Ordering::Relaxed) as usize % 3].0
+}
+/// Read the saved choice; call once before the first `apply`.
+pub fn init() {
+    // dev: GCARVE_LOOK=light for screenshots
+    let saved = std::env::var("GCARVE_LOOK").ok().or_else(|| crate::store::load("look")).unwrap_or_default();
+    if let Some(i) = LOOKS.iter().position(|l| l.1 == saved.trim()) {
+        LOOK.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+/// Choose, remember and show a look.
+pub fn set_look(ctx: &egui::Context, l: Look) {
+    let i = LOOKS.iter().position(|k| k.0 == l).unwrap_or(0);
+    LOOK.store(i as u8, std::sync::atomic::Ordering::Relaxed);
+    crate::store::save("look", LOOKS[i].1);
+    apply(ctx);
+}
+/// Light or dark without saving or a context (tests, screenshots); follow with `apply(ctx)`.
+pub fn set_light(on: bool) {
+    LOOK.store(on as u8, std::sync::atomic::Ordering::Relaxed);
+    LIGHT.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+/// Whether the light colours are in use now (with "Match the system": what the system says).
+pub fn is_light() -> bool {
+    LIGHT.load(std::sync::atomic::Ordering::Relaxed)
+}
+fn wants_light(ctx: &egui::Context) -> bool {
+    match look() {
+        Look::Dark => false,
+        Look::Light => true,
+        Look::System => ctx.system_theme() == Some(egui::Theme::Light),
+    }
+}
+/// Call every frame: with "Match the system" the look follows the computer when it changes. True when it switched
+/// (an app that sets more on top of `apply` does that again).
+pub fn follow_system(ctx: &egui::Context) -> bool {
+    let switched = wants_light(ctx) != is_light();
+    if switched {
+        apply(ctx);
+    }
+    switched
+}
+/// The Preferences row: "Appearance" with the three choices. True when the choice changed.
+pub fn look_picker(ui: &mut egui::Ui) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.label(crate::i18n::t("Appearance"));
+        for (l, _, name) in LOOKS {
+            if ui.selectable_label(look() == l, crate::i18n::t(name)).clicked() && look() != l {
+                set_look(ui.ctx(), l);
+                changed = true;
+            }
+        }
+    });
+    changed
+}
+/// A line colour made for the dark look (a layer's, a toolpath kind's), readable in the look in use: on a light
+/// background the pale ones are darkened, hue kept.
+pub fn ink(col: Color32) -> Color32 {
+    let luma = (col.r() as f32 * 0.3 + col.g() as f32 * 0.59 + col.b() as f32 * 0.11).max(1.0);
+    if !is_light() || luma < 140.0 { col } else { lighter(col, 110.0 / luma) }
+}
+/// Text and marks on an accent-coloured or other strong fill: white in both looks
+pub const ON_ACCENT: Color32 = Color32::WHITE;
+macro_rules! looks {
+    ($($f:ident $dark:ident $light:literal;)*) => {$(
+        pub fn $f() -> Color32 {
+            if is_light() { c($light) } else { $dark }
+        }
+    )*};
+}
+looks! {
+    text_strong ON_ACCENT 0x0a0a0a; // headings: white in the dark look
+    bg BG 0xe4e4e4;
+    panel PANEL 0xf1f1f1;
+    field FIELD 0xffffff;
+    raised RAISED 0xdfdfdf;
+    raised_hover RAISED_HOVER 0xd2d2d2;
+    raised_down RAISED_DOWN 0xc4c4c4;
+    active ACTIVE 0xcdcdcd;
+    border BORDER 0xc2c2c2;
+    border_strong BORDER_STRONG 0x9c9c9c;
+    text TEXT 0x1e1e1e;
+    text_dim TEXT_DIM 0x5c5c5c;
+    text_disabled TEXT_DISABLED 0xa4a4a4;
+    accent ACCENT 0x1473e6;
+    accent_hover ACCENT_HOVER 0x2680eb;
+    accent_down ACCENT_DOWN 0x0d66d0;
+    danger DANGER 0xc4411d;
+    warning WARNING 0xa65e00;
+    orange ORANGE 0xd06a00;
+    separator SEPARATOR 0xc2c2c2;
+    row_hover ROW_HOVER 0xe0e0e0;
+    mode_design MODE_DESIGN 0x1f6fd0;
+    mode_toolpaths MODE_TOOLPATHS 0xd06a00;
+    mode_simulate MODE_SIMULATE 0x1c9457;
+    group_arrange GROUP_ARRANGE 0x1f6fd0;
+    group_boolean GROUP_BOOLEAN 0x0d8790;
+    group_view GROUP_VIEW 0x2a9146;
+    group_setup GROUP_SETUP 0x7648cc;
+    tool_select TOOL_SELECT 0x30343a;
+    tool_draw TOOL_DRAW 0x1f6fd0;
+    tool_measure TOOL_MEASURE 0x9a7200;
+    tool_text TOOL_TEXT 0xd06a00;
+    tool_file TOOL_FILE 0x5a606a;
+}
+
 /// What a tool does, for its colour: every app's tool rail tints by this, so a draw tool looks the same in all of them.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ToolKind {
@@ -70,13 +201,13 @@ pub enum ToolKind {
 /// (icon tint, active accent bar); Select keeps the blue accent bar
 pub fn tool_color(k: ToolKind) -> (Color32, Color32) {
     let tint = match k {
-        ToolKind::Select => return (TOOL_SELECT, ACCENT),
-        ToolKind::Draw => TOOL_DRAW,
-        ToolKind::Modify => GROUP_BOOLEAN,
-        ToolKind::Measure => TOOL_MEASURE,
-        ToolKind::Text => TOOL_TEXT,
-        ToolKind::Material => GROUP_SETUP,
-        ToolKind::View => GROUP_VIEW,
+        ToolKind::Select => return (tool_select(), accent()),
+        ToolKind::Draw => tool_draw(),
+        ToolKind::Modify => group_boolean(),
+        ToolKind::Measure => tool_measure(),
+        ToolKind::Text => tool_text(),
+        ToolKind::Material => group_setup(),
+        ToolKind::View => group_view(),
     };
     (tint, tint)
 }
@@ -97,52 +228,53 @@ pub fn lighter(col: Color32, f: f32) -> Color32 {
 }
 
 pub fn apply(ctx: &egui::Context) {
-    let mut v = Visuals::dark();
-    v.panel_fill = PANEL;
-    v.window_fill = PANEL;
-    v.window_stroke = Stroke::new(1.0, BORDER_STRONG);
+    LIGHT.store(wants_light(ctx), std::sync::atomic::Ordering::Relaxed);
+    let mut v = if is_light() { Visuals::light() } else { Visuals::dark() };
+    v.panel_fill = panel();
+    v.window_fill = panel();
+    v.window_stroke = Stroke::new(1.0, border_strong());
     v.window_corner_radius = CornerRadius::same(8);
     v.menu_corner_radius = CornerRadius::same(RADIUS);
-    v.extreme_bg_color = FIELD;
-    v.faint_bg_color = BG;
-    v.code_bg_color = FIELD;
-    v.selection.bg_fill = ACCENT;
-    v.selection.stroke = Stroke::new(1.0, Color32::WHITE);
-    v.hyperlink_color = c(0x6cb6ff);
-    v.warn_fg_color = WARNING;
-    v.error_fg_color = DANGER;
+    v.extreme_bg_color = field();
+    v.faint_bg_color = bg();
+    v.code_bg_color = field();
+    v.selection.bg_fill = accent();
+    v.selection.stroke = Stroke::new(1.0, ON_ACCENT);
+    v.hyperlink_color = if is_light() { c(0x0b5cbf) } else { c(0x6cb6ff) };
+    v.warn_fg_color = warning();
+    v.error_fg_color = danger();
     v.override_text_color = None;
-    v.widgets.noninteractive.bg_fill = PANEL;
-    v.widgets.noninteractive.weak_bg_fill = PANEL;
-    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, BORDER);
-    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.inactive.weak_bg_fill = RAISED;
-    v.widgets.inactive.bg_fill = FIELD;
-    v.widgets.inactive.bg_stroke = Stroke::new(1.0, BORDER);
-    v.widgets.inactive.fg_stroke = Stroke::new(1.0, TEXT);
-    v.widgets.hovered.weak_bg_fill = RAISED_HOVER;
-    v.widgets.hovered.bg_fill = FIELD;
-    v.widgets.hovered.bg_stroke = Stroke::new(1.0, BORDER_STRONG);
-    v.widgets.hovered.fg_stroke = Stroke::new(1.0, TEXT);
+    v.widgets.noninteractive.bg_fill = panel();
+    v.widgets.noninteractive.weak_bg_fill = panel();
+    v.widgets.noninteractive.bg_stroke = Stroke::new(1.0, border());
+    v.widgets.noninteractive.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.inactive.weak_bg_fill = raised();
+    v.widgets.inactive.bg_fill = field();
+    v.widgets.inactive.bg_stroke = Stroke::new(1.0, border());
+    v.widgets.inactive.fg_stroke = Stroke::new(1.0, text());
+    v.widgets.hovered.weak_bg_fill = raised_hover();
+    v.widgets.hovered.bg_fill = field();
+    v.widgets.hovered.bg_stroke = Stroke::new(1.0, border_strong());
+    v.widgets.hovered.fg_stroke = Stroke::new(1.0, text());
     v.widgets.hovered.expansion = 0.0;
-    v.widgets.active.weak_bg_fill = RAISED_DOWN;
-    v.widgets.active.bg_fill = FIELD;
-    v.widgets.active.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.active.fg_stroke = Stroke::new(1.0, Color32::WHITE);
+    v.widgets.active.weak_bg_fill = raised_down();
+    v.widgets.active.bg_fill = field();
+    v.widgets.active.bg_stroke = Stroke::new(1.0, accent());
+    v.widgets.active.fg_stroke = Stroke::new(1.0, if is_light() { text() } else { Color32::WHITE });
     v.widgets.active.expansion = 0.0;
-    v.widgets.open.weak_bg_fill = RAISED_DOWN;
-    v.widgets.open.bg_fill = FIELD;
-    v.widgets.open.bg_stroke = Stroke::new(1.0, ACCENT);
-    v.widgets.open.fg_stroke = Stroke::new(1.0, TEXT);
+    v.widgets.open.weak_bg_fill = raised_down();
+    v.widgets.open.bg_fill = field();
+    v.widgets.open.bg_stroke = Stroke::new(1.0, accent());
+    v.widgets.open.fg_stroke = Stroke::new(1.0, text());
     for w in [&mut v.widgets.noninteractive, &mut v.widgets.inactive, &mut v.widgets.hovered, &mut v.widgets.active, &mut v.widgets.open] {
         w.corner_radius = CornerRadius::same(RADIUS);
     }
     v.popup_shadow = egui::Shadow { offset: [0, 4], blur: 12, spread: 0, color: Color32::from_black_alpha(90) };
     v.window_shadow = egui::Shadow { offset: [0, 6], blur: 20, spread: 0, color: Color32::from_black_alpha(120) };
-    v.text_cursor.stroke.color = TEXT;
+    v.text_cursor.stroke.color = text();
     // the apps are dark by design (panels, canvas and text colours are fixed): a computer or browser in light mode
     // must not swap in egui's light style, which put light-grey text on light menus (reported 2026-10-15)
-    ctx.set_theme(egui::ThemePreference::Dark);
+    ctx.set_theme(if is_light() { egui::ThemePreference::Light } else { egui::ThemePreference::Dark });
     ctx.set_visuals_of(egui::Theme::Dark, v.clone());
     ctx.set_visuals_of(egui::Theme::Light, v);
     ctx.all_styles_mut(|s| {
@@ -171,13 +303,13 @@ pub fn apply(ctx: &egui::Context) {
 /// Qt-style separator line (Theme.border) across the current width
 pub fn hline(ui: &mut egui::Ui) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 1.0), egui::Sense::hover());
-    ui.painter().rect_filled(r, 0.0, BORDER);
+    ui.painter().rect_filled(r, 0.0, border());
 }
 
 /// 1 px vertical separator (Theme.separator) of the given height, inside a horizontal row
 pub fn vsep(ui: &mut egui::Ui, h: f32) {
     let (r, _) = ui.allocate_exact_size(egui::vec2(1.0, h), egui::Sense::hover());
-    ui.painter().rect_filled(r, 0.0, SEPARATOR);
+    ui.painter().rect_filled(r, 0.0, separator());
 }
 
 // the Qt controls live in widgets.rs (one implementation each)
@@ -246,6 +378,16 @@ pub fn keys_pc(s: &str) -> std::borrow::Cow<'_, str> {
 #[cfg(test)]
 mod key_tests {
     use super::keys_pc;
+
+    #[test]
+    fn the_light_look_has_dark_text_on_light_panels_and_darkens_pale_lines() {
+        let luma = |c: super::Color32| c.r() as u32 + c.g() as u32 + c.b() as u32;
+        super::set_light(true);
+        let (text, panel, pale) = (super::text(), super::panel(), super::ink(super::c(0xd7dae0)));
+        super::set_light(false);
+        assert!(luma(text) < 150 && luma(panel) > 600 && luma(pale) < 400);
+        assert_eq!((super::text(), super::panel(), super::ink(super::c(0xd7dae0))), (super::TEXT, super::PANEL, super::c(0xd7dae0)));
+    }
 
     #[test]
     fn mac_glyphs_become_ctrl_shift() {

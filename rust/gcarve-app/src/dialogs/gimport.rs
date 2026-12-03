@@ -76,7 +76,7 @@ impl GcodeImportDialog {
         let n = self.prog.sections.len();
         crate::widgets::Dialog::new(i18n::tf("Import G-code: {name}", &[("name", &self.name)])).id("gimport").width(620.0).show(ctx, |ui| {
             if n == 0 {
-                ui.label(RichText::new(i18n::t("No cutting moves found in this file.")).color(crate::theme::ORANGE));
+                ui.label(RichText::new(i18n::t("No cutting moves found in this file.")).color(crate::theme::orange()));
             } else {
                 hint(ui, i18n::t("Each tool in the file becomes an imported toolpath you can simulate, check and post for any machine. Pick the bit each one used: GCarve shows what the file says about it."));
             }
@@ -88,14 +88,14 @@ impl GcodeImportDialog {
                         ui.horizontal(|ui| {
                             ui.label(RichText::new(&s.name).family(crate::widgets::bold_family()));
                             if s.tnum > 0 {
-                                ui.label(RichText::new(format!("T{}", s.tnum)).color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(format!("T{}", s.tnum)).color(crate::theme::text_dim()));
                             }
                         });
                         let depth = (-s.min_z).max(0.0);
                         ui.label(
                             RichText::new(format!("{:.3} in deep · {:.0} in/min · plunge {:.0} · {:.0} RPM · {:.1} min", depth, s.feed_xy, s.feed_z, s.rpm, s.minutes))
                                 .small()
-                                .color(crate::theme::TEXT_DIM),
+                                .color(crate::theme::text_dim()),
                         );
                         ui.horizontal_wrapped(|ui| {
                             ui.label(i18n::t("File says:"));
@@ -105,11 +105,11 @@ impl GcodeImportDialog {
                             ui.label(i18n::t("Reads as:"));
                             ui.label(RichText::new(guess_text(&s.guess)).family(crate::widgets::bold_family()));
                             if !s.guess.source.is_empty() {
-                                ui.label(RichText::new(format!("from the {}", s.guess.source)).small().color(crate::theme::TEXT_DIM));
+                                ui.label(RichText::new(format!("from the {}", s.guess.source)).small().color(crate::theme::text_dim()));
                             }
                         });
                         for h in &s.hints {
-                            ui.label(RichText::new(h).small().color(crate::theme::ORANGE));
+                            ui.label(RichText::new(h).small().color(crate::theme::orange()));
                         }
                         ui.horizontal(|ui| {
                             ui.label(i18n::t("Bit"));
@@ -129,7 +129,7 @@ impl GcodeImportDialog {
             }
             crate::widgets::checkbox(ui, &mut self.vectors, i18n::t("Bring in the cut paths as vectors (centerlines, one layer per toolpath)"));
             if !self.prog.errors.is_empty() {
-                ui.label(RichText::new(format!("{} line(s) GCarve can't read will be skipped, first: {}", self.prog.errors.len(), self.prog.errors[0])).small().color(crate::theme::ORANGE));
+                ui.label(RichText::new(format!("{} line(s) GCarve can't read will be skipped, first: {}", self.prog.errors.len(), self.prog.errors[0])).small().color(crate::theme::orange()));
             }
             hint(ui, i18n::t("Positions are read relative to the board's XY origin and Z zero (Board settings)."));
             let (o, c) = crate::widgets::ok_cancel_text(ui, i18n::t("Import"));

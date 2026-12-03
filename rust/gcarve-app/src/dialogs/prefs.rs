@@ -93,7 +93,7 @@ pub struct NewDoc {
 }
 impl Default for NewDoc {
     fn default() -> Self {
-        NewDoc { board_w: 60.0, board_h: 96.0, board_t: 0.75, material: i18n::t("Plywood").into(), origin: 0, z_bottom: false, units: "in".into(), post: "wincnc-single".into(), snap_on: false }
+        NewDoc { board_w: 60.0, board_h: 96.0, board_t: 0.75, material: i18n::t("Plywood").into(), origin: 0, z_bottom: false, units: "in".into(), post: "grbl-in".into(), snap_on: false }
     }
 }
 
@@ -220,8 +220,8 @@ fn len_field(ui: &mut egui::Ui, id: &str, inches: &mut f64, doc: &gcarve_core::d
 /// Settings… and Preferences share it. Grid spacing shows in the project units, stored in inches.
 pub fn snap_grid_ui(ui: &mut egui::Ui, s: &mut Synced, doc: &gcarve_core::document::Document) {
     use crate::widgets::{checkbox, SpinBox, TipExt};
-    let head = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).font(crate::widgets::bold(crate::theme::FONT_SIZE)).color(crate::theme::TEXT_DIM));
-    let note = |ui: &mut egui::Ui, t: &str| ui.add(egui::Label::new(RichText::new(t).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap());
+    let head = |ui: &mut egui::Ui, t: &str| ui.label(RichText::new(t).font(crate::widgets::bold(crate::theme::FONT_SIZE)).color(crate::theme::text_dim()));
+    let note = |ui: &mut egui::Ui, t: &str| ui.add(egui::Label::new(RichText::new(t).size(11.0).color(crate::theme::text().gamma_multiply(0.6))).wrap());
     ui.spacing_mut().item_spacing.y = 6.0;
     ui.set_max_width(300.0);
     head(ui, i18n::t("Snap to"));
@@ -285,14 +285,14 @@ fn mouse_ui(ui: &mut egui::Ui) {
                 let _ = ui.selectable_label(true, i18n::t("Custom"));
             }
         });
-        ui.label(RichText::new(i18n::t("pick one, then change any cell below")).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6)));
+        ui.label(RichText::new(i18n::t("pick one, then change any cell below")).size(11.0).color(crate::theme::text().gamma_multiply(0.6)));
     });
     egui::Grid::new("mouse.grid").num_columns(4).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label("");
         // a lone modifier glyph is not converted by theme::keys (it needs a key after it): name the PC keys here
         let heads = if crate::theme::apple() { ["Drag", i18n::t("⇧ + drag"), "⌘ + drag"] } else { ["Drag", i18n::t("Shift + drag"), i18n::t("Ctrl + drag")] };
         for h in heads {
-            ui.label(RichText::new(h).size(12.0).color(crate::theme::TEXT_DIM));
+            ui.label(RichText::new(h).size(12.0).color(crate::theme::text_dim()));
         }
         ui.end_row();
         for (r, (_, name)) in BUTTONS.iter().enumerate() {
@@ -304,7 +304,7 @@ fn mouse_ui(ui: &mut egui::Ui) {
         }
         ui.label(i18n::t("Trackpad swipe"));
         super::combo(ui, "mouse.swipe", &mut m.swipe, &[(Act::Orbit, i18n::t("Orbit")), (Act::Pan, i18n::t("Pan"))], 90.0);
-        ui.label(RichText::new(crate::theme::keys(i18n::t("⇧ swaps them"))).size(11.0).color(crate::theme::TEXT_DIM));
+        ui.label(RichText::new(crate::theme::keys(i18n::t("⇧ swaps them"))).size(11.0).color(crate::theme::text_dim()));
         ui.end_row();
     });
     for (label, v) in [(i18n::t("Zoom speed"), &mut m.zoom_speed), (i18n::t("Orbit speed"), &mut m.orbit_speed)] {
@@ -321,7 +321,7 @@ fn mouse_ui(ui: &mut egui::Ui) {
         }
     });
     ui.allocate_ui(egui::vec2(420.0, 30.0), |ui| {
-        ui.add(egui::Label::new(RichText::new(i18n::t("The 3D view uses every cell. In the drawing the left button stays with the tool you're using, and an orbit drag pans (there is nothing to orbit in 2D).")).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap())
+        ui.add(egui::Label::new(RichText::new(i18n::t("The 3D view uses every cell. In the drawing the left button stays with the tool you're using, and an orbit drag pans (there is nothing to orbit in 2D).")).size(11.0).color(crate::theme::text().gamma_multiply(0.6))).wrap())
     });
     crate::mouse::set(m);
 }
@@ -355,11 +355,13 @@ impl Prefs {
         });
         if self.high_contrast {
             let mut v = ctx.global_style().visuals.clone();
-            v.override_text_color = Some(Color32::WHITE);
+            v.override_text_color = Some(if crate::theme::is_light() { Color32::BLACK } else { Color32::WHITE });
             v.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0, Color32::BLACK);
             v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, Color32::BLACK);
             v.selection.bg_fill = Color32::from_rgb(0x3d, 0x8e, 0xff);
-            v.hyperlink_color = Color32::from_rgb(0x8c, 0xc8, 0xff);
+            if !crate::theme::is_light() {
+                v.hyperlink_color = Color32::from_rgb(0x8c, 0xc8, 0xff);
+            }
             ctx.set_visuals(v);
         }
     }
@@ -368,14 +370,15 @@ impl Prefs {
     pub fn ui(&mut self, ctx: &egui::Context, host: &mut Host) -> bool {
         let mut open = true;
         let before = self.clone();
+        let look = crate::theme::look();
         crate::widgets::Dialog::new(i18n::t("Preferences")).open(&mut open).close_footer().show(ctx, |ui| {
             ui.spacing_mut().item_spacing = egui::vec2(10.0, 10.0);
             let section = |ui: &mut egui::Ui, t: &str| {
                 ui.add_space(4.0);
-                ui.label(RichText::new(t).font(crate::widgets::bold(crate::theme::FONT_SIZE)).color(crate::theme::TEXT_DIM));
+                ui.label(RichText::new(t).font(crate::widgets::bold(crate::theme::FONT_SIZE)).color(crate::theme::text_dim()));
             };
             let note = |ui: &mut egui::Ui, t: &str| {
-                ui.allocate_ui(egui::vec2(220.0, 30.0), |ui| ui.add(egui::Label::new(RichText::new(t).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.6))).wrap()));
+                ui.allocate_ui(egui::vec2(220.0, 30.0), |ui| ui.add(egui::Label::new(RichText::new(t).size(11.0).color(crate::theme::text().gamma_multiply(0.6))).wrap()));
             };
             section(ui, i18n::t("Interface"));
             ui.horizontal(|ui| {
@@ -405,10 +408,17 @@ impl Prefs {
                 });
                 note(ui, i18n::t("Menus, dialogs, messages and tips."));
             });
+            if crate::theme::look_picker(ui) {
+                // the stock background goes with the look; one the user picked stays
+                let (dark, light) = (BACKGROUNDS[0].0, BACKGROUNDS[4].0);
+                if self.canvas_color == if crate::theme::is_light() { dark } else { light } {
+                    self.canvas_color = if crate::theme::is_light() { light } else { dark };
+                }
+            }
             ui.horizontal(|ui| {
                 ui.label(i18n::t("Background color"));
                 for (rgb, name) in BACKGROUNDS {
-                    let b = egui::Button::new("").fill(crate::theme::c(rgb)).min_size(egui::vec2(20.0, 20.0)).stroke(if self.canvas_color == rgb { egui::Stroke::new(2.0, crate::theme::ACCENT) } else { egui::Stroke::new(1.0, crate::theme::BORDER_STRONG) });
+                    let b = egui::Button::new("").fill(crate::theme::c(rgb)).min_size(egui::vec2(20.0, 20.0)).stroke(if self.canvas_color == rgb { egui::Stroke::new(2.0, crate::theme::accent()) } else { egui::Stroke::new(1.0, crate::theme::border_strong()) });
                     if ui.add(b).on_hover_text(i18n::t(name)).clicked() {
                         self.canvas_color = rgb;
                     }
@@ -516,7 +526,7 @@ impl Prefs {
                 self.synced = Synced::default();
             }
         });
-        if *self != before {
+        if *self != before || crate::theme::look() != look {
             self.save();
             self.apply(ctx, false);
             host.canvas.hit_scale = self.hit_scale(); // other tabs take it when they become current
@@ -535,7 +545,7 @@ mod tests {
         let s = Synced::default();
         let v = serde_json::to_value(&s).unwrap();
         assert_eq!(v, json!({"boardW": 60.0, "boardH": 96.0, "boardT": 0.75, "material": "Plywood", "origin": 0, "zBottom": false, "units": "in",
-                             "post": "wincnc-single", "snapOn": false, "grid": {"show": true, "spacing": 0.0, "major": 10, "rulers": true}, "snap": {"kinds": 63, "px": 8.0}}));
+                             "post": "grbl-in", "snapOn": false, "grid": {"show": true, "spacing": 0.0, "major": 10, "rulers": true}, "snap": {"kinds": 63, "px": 8.0}}));
         let mut t = s.clone();
         t.new_doc.board_w = 48.0;
         t.new_doc.units = "mm".into();
@@ -558,7 +568,7 @@ mod tests {
         assert_eq!(m.new_doc.board_w, 24.0);
         assert_eq!(m.new_doc.board_h, 96.0, "missing: local");
         assert_eq!(m.new_doc.units, "mm");
-        assert_eq!(m.new_doc.post, "wincnc-single", "null: local");
+        assert_eq!(m.new_doc.post, "grbl-in", "null: local");
         assert_eq!(m.new_doc.material, "MDF");
         assert!(!m.grid.show && m.grid.major == 5 && m.grid.rulers);
         assert_eq!((m.snap.kinds, m.snap.px), (1, 12.0));
@@ -573,7 +583,7 @@ mod tests {
         assert_eq!((c.doc.material.w, c.doc.material.h), (48.0, 24.0), "core default untouched (goldens)");
         NewDoc::default().apply(&mut c);
         let m = &c.doc.material;
-        assert_eq!((m.w, m.h, m.t, m.kind.as_str(), m.origin, m.z_bottom, m.post.as_str()), (60.0, 96.0, 0.75, "Plywood", 0, false, "wincnc-single"));
+        assert_eq!((m.w, m.h, m.t, m.kind.as_str(), m.origin, m.z_bottom, m.post.as_str()), (60.0, 96.0, 0.75, "Plywood", 0, false, "grbl-in"));
         assert_eq!(c.doc.sheets.len(), 1);
         assert_eq!(c.doc.sheets[0].w, 60.0);
         assert!(!c.snap && c.doc.bare_unit_in == 1.0);

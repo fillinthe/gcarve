@@ -26,7 +26,7 @@ pub fn bar(ui: &mut Ui, keep: Rect, mut menus: impl FnMut(&mut Ui, &mut Vec<Resp
     let id = egui::Id::new("gc-menubar-rect");
     let last = ui.ctx().data(|d| d.get_temp::<Rect>(id)).unwrap_or(Rect::NOTHING);
     close_on_press_elsewhere(ui.ctx(), last, keep);
-    let rect = egui::Panel::top("menu").frame(egui::Frame::new().fill(theme::BG).inner_margin(egui::Margin { left: 6, right: 6, top: 2, bottom: 2 })).show(ui, |ui| {
+    let rect = egui::Panel::top("menu").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 6, right: 6, top: 2, bottom: 2 })).show(ui, |ui| {
         ui.style_mut().text_styles.insert(egui::TextStyle::Button, theme::font(12.0));
         ui.spacing_mut().button_padding = egui::vec2(9.0, 3.0);
         ui.spacing_mut().interact_size.y = 23.0; // 27 px menu bar like the Qt one
@@ -67,13 +67,13 @@ pub fn search_box(ui: &mut Ui) -> bool {
     let resp = resp.tip(crate::i18n::t("Search every command (⌘K)"));
     resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, crate::i18n::t("Search commands…")));
     let p = ui.painter();
-    p.rect(r, theme::RADIUS as f32, theme::FIELD, egui::Stroke::new(1.0, if resp.hovered() { theme::BORDER_STRONG } else { theme::BORDER }), egui::StrokeKind::Inside);
-    icons::paint(ui, "search", Rect::from_min_size(r.left_top() + egui::vec2(8.0, 4.0), egui::vec2(14.0, 14.0)), 14.0, theme::TEXT_DIM);
+    p.rect(r, theme::RADIUS as f32, theme::field(), egui::Stroke::new(1.0, if resp.hovered() { theme::border_strong() } else { theme::border() }), egui::StrokeKind::Inside);
+    icons::paint(ui, "search", Rect::from_min_size(r.left_top() + egui::vec2(8.0, 4.0), egui::vec2(14.0, 14.0)), 14.0, theme::text_dim());
     if wide {
-        ui.painter().text(r.left_center() + egui::vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, crate::i18n::t("Search commands…"), theme::font(12.0), theme::TEXT.gamma_multiply(0.55));
+        ui.painter().text(r.left_center() + egui::vec2(28.0, 0.0), egui::Align2::LEFT_CENTER, crate::i18n::t("Search commands…"), theme::font(12.0), theme::text().gamma_multiply(0.55));
         let kb = Rect::from_min_max(egui::pos2(r.right() - 34.0, r.top() + 4.0), egui::pos2(r.right() - 5.0, r.bottom() - 4.0));
-        ui.painter().rect_stroke(kb, 4.0, egui::Stroke::new(1.0, theme::BORDER_STRONG), egui::StrokeKind::Inside);
-        ui.painter().text(kb.center(), egui::Align2::CENTER_CENTER, theme::keys("⌘K"), theme::font(10.0), theme::TEXT.gamma_multiply(0.6));
+        ui.painter().rect_stroke(kb, 4.0, egui::Stroke::new(1.0, theme::border_strong()), egui::StrokeKind::Inside);
+        ui.painter().text(kb.center(), egui::Align2::CENTER_CENTER, theme::keys("⌘K"), theme::font(10.0), theme::text().gamma_multiply(0.6));
     }
     resp.clicked()
 }

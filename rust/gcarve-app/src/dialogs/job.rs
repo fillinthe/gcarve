@@ -144,7 +144,7 @@ impl JobDialog {
                 hint(ui, &i18n::tf("Post: {post} (the one chosen below when saved)", &[("post", &(if m.post.is_empty() { "unchanged" } else { m.post.as_str() }))]));
                 ui.horizontal(|ui| {
                     let ok = !m.limits.name.trim().is_empty();
-                    if ui.add_enabled(ok, egui::Button::new(i18n::t("Save to My machines")).fill(crate::theme::ACCENT)).clicked() {
+                    if ui.add_enabled(ok, egui::Button::new(egui::RichText::new(i18n::t("Save to My machines")).color(crate::theme::ON_ACCENT)).fill(crate::theme::accent())).clicked() {
                         done = Some(Some((*i, m.clone())));
                     }
                     if ui.button(i18n::t("Cancel")).clicked() {
@@ -263,6 +263,7 @@ impl JobDialog {
         let sheets = doc.sheets.len();
         let active = doc.active_sheet;
         let mut sheet_act: Option<i32> = None; // -1 add, -2 remove, >= 0 switch
+        let mut units_to: Option<f64> = None; // inches per bare number of the unit picked here
         crate::widgets::Dialog::new(i18n::t("Board / Job Setup")).show(ctx, |ui| {
             // board and heights on the left, where zero is on the right, machine and output underneath
             // (a narrow window, a phone: one under the other, nothing hidden off to the side)
@@ -287,14 +288,18 @@ impl JobDialog {
                     }
                 });
                 ui.end_row();
+                // units here too, where VCarve users set them (UX review 2026-11-27: only in the bottom bar before)
+                ui.label(i18n::t("Units"));
+                ui.horizontal(|ui| {
+                    for (name, v) in [("in", crate::units::BARE[0]), ("ft", crate::units::BARE[1]), ("mm", crate::units::BARE[2])] {
+                        if ui.selectable_label(doc.bare_unit_in == v, name).clicked() && doc.bare_unit_in != v {
+                            units_to = Some(v);
+                        }
+                    }
+                });
+                ui.end_row();
                 ui.label(i18n::t("Material"));
                 material_combo(ui, "kind", &mut self.kind, 220.0);
-                ui.end_row();
-                ui.label(i18n::t("Board price ($)")).tip(i18n::t("What this board costs you. With a shop rate, the setup sheet and the toolpath list show the job's cost."));
-                ui.add(crate::widgets::field(&mut self.price).hint_text("0").desired_width(70.0));
-                ui.end_row();
-                ui.label(i18n::t("Shop rate ($ / hour)")).tip(i18n::t("Your charge per hour of machine time. Kept on this device for new drawings."));
-                ui.add(crate::widgets::field(&mut self.rate).hint_text("0").desired_width(70.0));
                 ui.end_row();
                 ui.label(unit_label(i18n::t("Board width X"), doc));
                 let swap = |ui: &mut egui::Ui, f: &mut crate::dialogs::Fields| {
@@ -332,6 +337,12 @@ impl JobDialog {
                 ui.label(unit_label(i18n::t("Into the spoilboard"), doc)).tip(i18n::t("How far below the board a cut may go before Export warns about it (through cuts usually go a little past the board)."));
                 self.f.ui(ui, "spoil", doc);
                 ui.end_row();
+                ui.label(i18n::t("Board price ($)")).tip(i18n::t("What this board costs you. With a shop rate, the setup sheet and the toolpath list show the job's cost."));
+                ui.add(crate::widgets::field(&mut self.price).hint_text("0").desired_width(70.0));
+                ui.end_row();
+                ui.label(i18n::t("Shop rate ($ / hour)")).tip(i18n::t("Your charge per hour of machine time. Kept on this device for new drawings."));
+                ui.add(crate::widgets::field(&mut self.rate).hint_text("0").desired_width(70.0));
+                ui.end_row();
             });
             });
             ui.add_space(18.0);
@@ -344,7 +355,7 @@ impl JobDialog {
                 let row_h = (96.0 / aspect.clamp(0.5, 3.0)).round() as f32 + 8.0; // the picker's height: label centred on it
                 ui.allocate_ui_with_layout(egui::vec2(0.0, row_h), egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     origin_picker(ui, &mut self.origin, aspect);
-                    ui.label(RichText::new(format!("{}{}", ORIGIN_NAMES[self.origin as usize], if self.origin == 4 { i18n::t(" of the board") } else { i18n::t(" corner") })).color(crate::theme::TEXT_DIM));
+                    ui.label(RichText::new(format!("{}{}", ORIGIN_NAMES[self.origin as usize], if self.origin == 4 { i18n::t(" of the board") } else { i18n::t(" corner") })).color(crate::theme::text_dim()));
                 });
                 ui.end_row();
                 ui.label(i18n::t("Z (bit height)")).on_hover_text(i18n::t("Z zero: where you touch the bit off"));
@@ -409,7 +420,7 @@ impl JobDialog {
                     match &self.machine {
                         Some(m) => {
                             ui.label(RichText::new(&m.name).family(crate::widgets::bold_family()));
-                            ui.label(RichText::new(format!("{}{}", if m.spindle.is_empty() { String::new() } else { format!("{} · ", m.spindle) }, limits_line(m))).color(crate::theme::TEXT_DIM).small());
+                            ui.label(RichText::new(format!("{}{}", if m.spindle.is_empty() { String::new() } else { format!("{} · ", m.spindle) }, limits_line(m))).color(crate::theme::text_dim()).small());
                         }
                         None => hint(ui, i18n::t("No machine chosen: generic limits (18,000 RPM, 600 in/min).")),
                     }
@@ -443,6 +454,20 @@ impl JobDialog {
                 next = Next::Close;
             }
         });
+        if let Some(v) = units_to {
+            // keep what was typed (read in the old unit), then show every field in the new one
+            let doc = &mut host.canvas.doc;
+            doc.checkpoint();
+            let mut m = doc.material.clone();
+            self.apply(&mut m, doc);
+            doc.material = m;
+            doc.sync_sheet();
+            doc.bare_unit_in = v;
+            host.canvas.touch();
+            host.canvas.mutated();
+            *self = JobDialog::new(&host.canvas.doc);
+            return Next::Keep;
+        }
         if let Some(a) = sheet_act {
             // apply the edits to the current sheet first, then move
             let doc = &mut host.canvas.doc;
@@ -511,9 +536,9 @@ pub fn origin_picker(ui: &mut egui::Ui, value: &mut i32, aspect: f64) -> bool {
         let on = *value == i as i32;
         // OriginPicker.qml: the datum is Theme.highlightText (the canvas marker's yellow)
         let hl = crate::theme::c(0xffd34d);
-        let fill = if on { hl } else if r.hovered() { crate::theme::RAISED_HOVER } else { crate::theme::FIELD };
-        p.circle(c, 8.0, fill, Stroke::new(1.0, if on { hl } else { crate::theme::BORDER_STRONG }));
-        p.circle_filled(c, 3.0, if on { Color32::from_rgb(0x1b, 0x1d, 0x21) } else { crate::theme::TEXT_DIM });
+        let fill = if on { hl } else if r.hovered() { crate::theme::raised_hover() } else { crate::theme::field() };
+        p.circle(c, 8.0, fill, Stroke::new(1.0, if on { hl } else { crate::theme::border_strong() }));
+        p.circle_filled(c, 3.0, if on { Color32::from_rgb(0x1b, 0x1d, 0x21) } else { crate::theme::text_dim() });
         if r.clicked() {
             *value = i as i32;
             changed = true;

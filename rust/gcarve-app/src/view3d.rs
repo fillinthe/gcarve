@@ -370,7 +370,7 @@ impl View3d {
         let painter = ui.painter_at(rect);
         painter.rect_filled(rect, 0.0, crate::theme::canvas_bg());
         if !p.ready() {
-            painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::t("Generate toolpaths to see the carved board"), egui::FontId::proportional(14.0), crate::theme::TEXT_DIM);
+            painter.text(rect.center(), egui::Align2::CENTER_CENTER, i18n::t("Generate toolpaths to see the carved board"), egui::FontId::proportional(14.0), crate::theme::text_dim());
             return;
         }
         // buttons per `Nav`; the wheel zooms toward the pointer; trackpads: two-finger swipe pans or orbits, pinch zooms
@@ -591,7 +591,7 @@ impl View3d {
                 crate::spacemouse::connect(true);
             }
             if !line.is_empty() {
-                ui.add(egui::Label::new(egui::RichText::new(line).size(12.0).color(crate::theme::TEXT_DIM)).wrap());
+                ui.add(egui::Label::new(egui::RichText::new(line).size(12.0).color(crate::theme::text_dim())).wrap());
             }
             if crate::spacemouse::axes().is_some() && ui.selectable_label(false, i18n::t("Save SpaceMouse trace (for a bug report)")).clicked() {
                 self.want_trace = true;
@@ -602,8 +602,8 @@ impl View3d {
         if row.add(egui::Slider::new(&mut z, 0.5..=4.0).show_value(false).handle_shape(egui::style::HandleShape::Circle)).tip(i18n::t("Vertical exaggeration")).changed() {
             self.z_scale = z;
         }
-        row.label(egui::RichText::new(format!("Z ×{:.1}", self.z_scale)).size(11.0).color(crate::theme::TEXT.gamma_multiply(0.7)));
-        painter.text(rect.left_bottom() + egui::vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, format!("{} · double-click resets", crate::mouse::get().hint()), crate::theme::font(11.0), crate::theme::TEXT.gamma_multiply(0.5));
+        row.label(egui::RichText::new(format!("Z ×{:.1}", self.z_scale)).size(11.0).color(crate::theme::text().gamma_multiply(0.7)));
+        painter.text(rect.left_bottom() + egui::vec2(10.0, -10.0), egui::Align2::LEFT_BOTTOM, format!("{} · double-click resets", crate::mouse::get().hint()), crate::theme::font(11.0), crate::theme::text().gamma_multiply(0.5));
     }
 
     /// Rotary: the blank's uncut surface outside the simulated field (bands round the cylinder) and its two end

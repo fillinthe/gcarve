@@ -117,11 +117,22 @@ struct ReportOom;
 #[global_allocator]
 static ALLOC: ReportOom = ReportOom;
 
+/// Memory set aside at start and given back when memory runs out, so the panic message, the banner and the error
+/// report can still be made (2026-11-30: the report itself ran out and only "unreachable" reached the log).
+#[cfg(target_arch = "wasm32")]
+static RESERVE: std::sync::atomic::AtomicPtr<u8> = std::sync::atomic::AtomicPtr::new(std::ptr::null_mut());
+#[cfg(target_arch = "wasm32")]
+const RESERVE_LAYOUT: std::alloc::Layout = match std::alloc::Layout::from_size_align(4 << 20, 16) { Ok(l) => l, Err(_) => panic!() };
+
 #[cfg(target_arch = "wasm32")]
 fn out_of_memory(bytes: usize) -> ! {
     static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     if ONCE.swap(true, std::sync::atomic::Ordering::Relaxed) {
         std::process::abort(); // the report itself could not get memory
+    }
+    let r = RESERVE.swap(std::ptr::null_mut(), std::sync::atomic::Ordering::Relaxed);
+    if !r.is_null() {
+        unsafe { std::alloc::GlobalAlloc::dealloc(&std::alloc::System, r, RESERVE_LAYOUT) }
     }
     let in_use = core::arch::wasm32::memory_size(0) * 65536 >> 20;
     panic!("out of memory: {} MB more needed, {in_use} MB in use", (bytes >> 20).max(1));
@@ -152,6 +163,7 @@ unsafe impl std::alloc::GlobalAlloc for ReportOom {
 #[cfg(target_arch = "wasm32")]
 fn main() {
     use eframe::wasm_bindgen::JsCast;
+    RESERVE.store(unsafe { std::alloc::GlobalAlloc::alloc(&std::alloc::System, RESERVE_LAYOUT) }, std::sync::atomic::Ordering::Relaxed);
     // a crash is reported to the site's error log (admin overview) as well as the browser console
     std::panic::set_hook(Box::new(|info| {
         let trail = app::command_trail();

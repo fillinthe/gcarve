@@ -611,13 +611,13 @@ pub fn feed_meter(ui: &mut egui::Ui, a: &FeedAssessment, width: f32, metric: boo
         let nx = (rect.left() + (rect.width() - 4.0) * a.meter.clamp(0.0, 1.0) as f32).round();
         p.rect(egui::Rect::from_min_size(egui::pos2(nx, rect.top() - 3.0), egui::vec2(4.0, rect.height() + 6.0)), 2.0, Color32::WHITE, egui::Stroke::new(1.0, crate::theme::c(0x222222)), egui::StrokeKind::Inside);
         let (lr, _) = ui.allocate_exact_size(egui::vec2(width, 13.0), egui::Sense::hover());
-        let dim = crate::theme::TEXT.gamma_multiply(0.6);
+        let dim = crate::theme::text().gamma_multiply(0.6);
         let f = crate::theme::font(10.0);
         p.text(lr.left_center(), egui::Align2::LEFT_CENTER, i18n::t("rubs / burns"), f.clone(), dim);
         p.text(lr.center(), egui::Align2::CENTER_CENTER, i18n::t("sweet spot"), f.clone(), dim);
         p.text(lr.right_center(), egui::Align2::RIGHT_CENTER, i18n::t("breaks bit / tears"), f, dim);
         if !a.message.is_empty() {
-            let color = match a.level { 2 => crate::theme::DANGER, 1 => Color32::from_rgb(0xd7, 0xa3, 0x34), _ => crate::theme::TEXT };
+            let color = match a.level { 2 => crate::theme::danger(), 1 => Color32::from_rgb(0xd7, 0xa3, 0x34), _ => crate::theme::text() };
             let text = if metric { i18n::msg_sentences(&chip_in_mm(&a.message)).replacen(" in/", " mm/", 1) } else { i18n::msg_sentences(&a.message) };
             ui.add(egui::Label::new(RichText::new(text).size(11.0).color(color)).wrap());
         }
@@ -638,13 +638,13 @@ pub fn tool_advice_ui(ui: &mut egui::Ui, doc: &Document, i: usize, width: f32) {
     let Some((e, src, a)) = tool_advice(doc, i) else { return };
     let note = match src { "preset" => i18n::t(" (saved preset)"), "auto" => i18n::t(" (suggested)"), _ => i18n::t(" (bit defaults)") };
     let sd = fmt_len(e.stepdown);
-    let mut line = i18n::tf("In {kind}: F {feed_xy} / plunge {feed_z} in/min · {rpm} rpm · pass {stepdown} in{note}", &[("kind", &doc.material.kind), ("feed_xy", &format!("{:.0}", crate::units::rate(doc, e.feed_xy))), ("feed_z", &format!("{:.0}", crate::units::rate(doc, e.feed_z))), ("rpm", &e.rpm), ("stepdown", &sd), ("note", &note)]);
+    let mut line = i18n::tf("In {kind}: feed {feed_xy} / plunge {feed_z} in/min · {rpm} rpm · pass {stepdown} in{note}", &[("kind", &doc.material.kind), ("feed_xy", &format!("{:.0}", crate::units::rate(doc, e.feed_xy))), ("feed_z", &format!("{:.0}", crate::units::rate(doc, e.feed_z))), ("rpm", &e.rpm), ("stepdown", &sd), ("note", &note)]);
     if crate::units::index(doc) == 2 {
         // ponytail: the units are swapped in the translated sentence (one key in 11 packs); give the units their own
         // placeholders if a third unit ever comes
         line = line.replace("in/min", "mm/min").replace(&format!("{sd} in"), &format!("{} mm", fmt_len((e.stepdown * 25.4 * 100.0).round() / 100.0)));
     }
-    ui.add(egui::Label::new(RichText::new(line).small().color(crate::theme::TEXT_DIM)).wrap());
+    ui.add(egui::Label::new(RichText::new(line).small().color(crate::theme::text_dim())).wrap());
     if src == "auto" && doc.material.machine.is_none() {
         no_machine_note(ui);
     }
@@ -655,7 +655,7 @@ pub fn tool_advice_ui(ui: &mut egui::Ui, doc: &Document, i: usize, width: f32) {
 /// desktop router), with the way out next to it.
 pub fn no_machine_note(ui: &mut egui::Ui) {
     ui.horizontal_wrapped(|ui| {
-        ui.label(RichText::new(i18n::t("No machine chosen: feeds assume a large router.")).small().color(crate::theme::WARNING));
+        ui.label(RichText::new(i18n::t("No machine chosen: feeds assume a large router.")).small().color(crate::theme::warning()));
         ui.spacing_mut().item_spacing.x = 4.0;
         if ui.link(RichText::new(i18n::t("Choose machine…")).small()).clicked() {
             crate::shell::request(ui.ctx(), "machine");
@@ -692,7 +692,7 @@ pub fn tool_combo(ui: &mut egui::Ui, id: &str, cur: &mut i32, tools: &[Tool], no
 }
 
 pub fn hint(ui: &mut egui::Ui, text: &str) {
-    ui.add(egui::Label::new(RichText::new(text).small().color(crate::theme::TEXT_DIM)).wrap());
+    ui.add(egui::Label::new(RichText::new(text).small().color(crate::theme::text_dim())).wrap());
 }
 
 /// the picker's names, shown and kept in the UI language (`feeds::classify_material` knows them in every pack)
@@ -705,7 +705,7 @@ pub fn material_combo(ui: &mut egui::Ui, id: &str, text: &mut String, width: f32
     changed |= r.changed();
     let br = egui::Rect::from_min_max(egui::pos2(r.rect.right() - 28.0, r.rect.top()), r.rect.max);
     let b = ui.interact(br, r.id.with("pick"), egui::Sense::click());
-    crate::widgets::chevron(ui.painter(), br, if b.hovered() { crate::theme::TEXT } else { crate::theme::TEXT_DIM });
+    crate::widgets::chevron(ui.painter(), br, if b.hovered() { crate::theme::text() } else { crate::theme::text_dim() });
     egui::Popup::menu(&b).width(r.rect.width()).show(|ui| {
         for m in MATERIALS {
             let m = i18n::tr(m);

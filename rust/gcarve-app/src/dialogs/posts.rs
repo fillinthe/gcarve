@@ -45,9 +45,9 @@ impl PostsDialog {
                         ui.vertical(|ui| {
                             ui.set_width(640.0);
                             ui.label(RichText::new(&p.name).family(crate::widgets::bold_family()));
-                            ui.label(RichText::new(format!("{}  ·  {}  ·  .{}  ·  {}", p.controller, p.machines, p.extension, if p.inches { "inches" } else { "mm" })).small().color(if on { egui::Color32::WHITE } else { crate::theme::TEXT_DIM }));
+                            ui.label(RichText::new(format!("{}  ·  {}  ·  .{}  ·  {}", p.controller, p.machines, p.extension, if p.inches { "inches" } else { "mm" })).small().color(if on { egui::Color32::WHITE } else { crate::theme::text_dim() }));
                         });
-                        ui.label(RichText::new(if *custom { "custom" } else { "built-in" }).small().color(if on { egui::Color32::WHITE } else { crate::theme::TEXT_DIM }));
+                        ui.label(RichText::new(if *custom { "custom" } else { "built-in" }).small().color(if on { egui::Color32::WHITE } else { crate::theme::text_dim() }));
                         if crate::icons::IconButton::new("export").size(15.0).padding(4.0).tip(i18n::t("Export as editable JSON")).show(ui).clicked() {
                             export = Some(p.id.clone());
                         }
