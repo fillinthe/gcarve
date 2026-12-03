@@ -144,8 +144,47 @@ pub fn optimize_order(tp: &mut Toolpath, home: Pt) {
     tp.moves = out;
 }
 
+/// Where a path cuts (XY of its feed moves).
+fn cut_box(tp: &Toolpath) -> Rect {
+    let (mut r, mut cur) = (Rect::default(), pt(0.0, 0.0));
+    for mv in &tp.moves {
+        let p = pt(mv.x.unwrap_or(cur.x), mv.y.unwrap_or(cur.y));
+        if mv.kind != MoveType::Rapid {
+            r.add(cur);
+            r.add(p);
+        }
+        cur = p;
+    }
+    r
+}
+
+/// The tour with every cut moved behind the cuts lying inside it (holes and cutouts before the outline round them,
+/// parts nested in a cutout before that cutout): an outline cut first frees the part before its inside is done
+/// (inbox #241). A tour with nothing inside anything comes back unchanged.
+/// ponytail: "inside" is by bounding box, so an L-shaped part's box can claim a neighbour sitting in its notch; that
+/// only costs travel. Polygon tests if it ever matters.
+fn inside_first(tour: Vec<usize>, boxes: &[Rect]) -> Vec<usize> {
+    fn emit(k: usize, tour: &[usize], boxes: &[Rect], done: &mut [bool], out: &mut Vec<usize>) {
+        if std::mem::replace(&mut done[k], true) {
+            return;
+        }
+        for &j in tour {
+            if !done[j] && boxes[k].contains(&boxes[j]) && boxes[j].w() * boxes[j].h() < boxes[k].w() * boxes[k].h() {
+                emit(j, tour, boxes, done, out);
+            }
+        }
+        out.push(k);
+    }
+    let (mut done, mut out) = (vec![false; boxes.len()], Vec::with_capacity(tour.len()));
+    for &k in &tour {
+        emit(k, &tour, boxes, &mut done, &mut out);
+    }
+    out
+}
+
 /// Reorders whole toolpaths (one per shape) that share the same `tool`; paths of other tools keep their slots.
-pub fn order_toolpaths(paths: &mut [Toolpath], home: Pt) {
+/// `holes_first` (profiles): see `inside_first`. Not for kinds whose paths are stages of one shape (V-carve, inlay).
+pub fn order_toolpaths(paths: &mut [Toolpath], home: Pt, holes_first: bool) {
     let mut tools: Vec<i32> = Vec::new();
     for tp in paths.iter() {
         if !tools.contains(&tp.tool) {
@@ -166,7 +205,10 @@ pub fn order_toolpaths(paths: &mut [Toolpath], home: Pt) {
         if idx.len() < 2 {
             continue;
         }
-        let ord = order_blocks(&starts, &ends, home);
+        let mut ord = order_blocks(&starts, &ends, home);
+        if holes_first {
+            ord = inside_first(ord, &idx.iter().map(|&i| cut_box(&paths[i])).collect::<Vec<_>>());
+        }
         let picked: Vec<Toolpath> = ord.iter().map(|&o| std::mem::take(&mut paths[idx[o]])).collect();
         for (k, tp) in picked.into_iter().enumerate() {
             paths[idx[k]] = tp; // same slots, new order

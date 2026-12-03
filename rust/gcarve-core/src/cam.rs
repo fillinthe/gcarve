@@ -2810,7 +2810,7 @@ pub fn generate(op: &Op, tool: &Tool, contours: &[Contour], m: &Material, clear_
     // the onion skin lap frees the parts: it stays after everything else of this toolpath
     let skin = r.paths.last().is_some_and(|p| p.name == format!("{} (skin)", op.name)).then(|| r.paths.pop()).flatten();
     if !op.keep_order {
-        order_toolpaths(&mut r.paths, Pt::default()); // one path per shape (profiles): visit them in a short tour too
+        order_toolpaths(&mut r.paths, Pt::default(), op.kind == OpType::Profile); // one path per shape (profiles): visit them in a short tour too
     }
     r.paths.extend(skin);
     // ponytail: like the C++ engine, "[clearance]" / "[female]" suffixes count as indexed names and get renumbered
@@ -3417,6 +3417,29 @@ mod last_pass_tests {
                 if w[1].kind == MoveType::Rapid && (w[1].x != w[0].x || w[1].y != w[0].y) {
                     assert!(w[0].z.unwrap() > 0.0 && w[1].z.unwrap() > 0.0, "angle {angle}: sideways rapid in the material");
                 }
+            }
+        }
+    }
+
+    /// Inbox #241: the short tour took an outline before the holes in it, so the part was cut free with work left
+    /// inside. Every cut inside another now comes first, part by part, also for a part nested in a cutout.
+    #[test]
+    fn holes_and_cutouts_are_cut_before_the_outline_round_them() {
+        let sq = |x: f64, y: f64, s: f64| make_polyline(&[pt(x, y), pt(x + s, y), pt(x + s, y + s), pt(x, y + s)], true);
+        // part A with a hole far from its start corner, a small part nested inside a big cutout of part B
+        let shapes = [sq(1.0, 1.0, 5.0), sq(4.5, 4.5, 1.0), sq(8.0, 1.0, 8.0), sq(10.0, 3.0, 5.0), sq(11.0, 4.0, 2.0)];
+        let tool = Tool { diameter: 0.25, stepdown: 0.25, feed_xy: 100.0, feed_z: 30.0, ..Default::default() };
+        let op = Op { kind: OpType::Profile, name: "Cut".into(), side: Side::Outside, depth: 0.5, ..Default::default() };
+        let res = generate(&op, &tool, &shapes, &Material::default(), None);
+        assert_eq!(res.paths.len(), 5, "{:?}", res.warnings);
+        let span = |tp: &Toolpath| {
+            let xs: Vec<f64> = tp.moves.iter().filter(|q| q.kind != MoveType::Rapid).filter_map(|q| q.x).collect();
+            (xs.iter().cloned().fold(f64::MAX, f64::min), xs.iter().cloned().fold(f64::MIN, f64::max))
+        };
+        let spans: Vec<(f64, f64)> = res.paths.iter().map(span).collect();
+        for (i, a) in spans.iter().enumerate() {
+            for b in &spans[i + 1..] {
+                assert!(!(a.0 < b.0 && a.1 > b.1), "the cut spanning {a:?} came before the cut inside it {b:?}: {spans:?}");
             }
         }
     }

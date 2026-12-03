@@ -2,6 +2,11 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.45 (2026-12-03)
+
+Fixes
+- A profile toolpath cuts holes and cutouts before the outline around them, also for a part nested inside a cutout. The cuts were ordered only for the shortest travel, so an outline could be cut first and free the part with work left inside it. "Keep order" still cuts in the drawn order, and separate toolpaths still cut in list order.
+
 ## 0.1.44 (2026-12-03)
 
 New

@@ -127,13 +127,23 @@ fn generators_match_cpp() {
         let ops = [op.clone()];
         let gen = [r.paths.clone()];
         let taps: Vec<String> = cam::build_jobs(&ops, &tools, &gen, &m, "t").iter().map(post_wincnc).collect();
+        // A profile cuts holes before the outline round them (inbox #241); C++ took the shorter tour, outline first.
+        // The golden's two cuts are compared in the new order, and its G-code file (C++ order) is not compared.
+        let holes_first = name == "profile_disc_with_hole";
         let checks = (|| {
             let d_raw = check_result(&c["raw"], &c["raw_warnings"], &raw).map_err(|e| format!("raw: {e}"))?;
-            let d = check_result(&c["paths"], &c["warnings"], &r).map_err(|e| format!("generate: {e}"))?;
+            let d = if holes_first {
+                let mut cpp = paths(&c["paths"]);
+                let (a, b) = cpp.split_at_mut(1);
+                std::mem::swap(&mut a[0].moves, &mut b[0].moves);
+                compare(&cpp, &r.paths).map_err(|e| format!("generate: {e}"))?
+            } else {
+                check_result(&c["paths"], &c["warnings"], &r).map_err(|e| format!("generate: {e}"))?
+            };
             if strs(&c["safety"]) != cam::safety_issues(&ops, &tools, &gen, &m) {
                 return Err("safety lines differ".to_string());
             }
-            if strs(&c["taps"]) != taps {
+            if !holes_first && strs(&c["taps"]) != taps {
                 return Err("WinCNC output differs".to_string());
             }
             Ok((d_raw, d))
