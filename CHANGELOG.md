@@ -2,6 +2,12 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.46 (2026-12-03)
+
+New
+- The side panel's tabs (Properties, Layers, Toolpaths) can be dragged sideways into another order. The order is remembered on this computer.
+- View › Reset Layout puts the tabs back in their stock order, shows the side panel and the tool rail again and unfolds every list.
+
 ## 0.1.45 (2026-12-03)
 
 Fixes

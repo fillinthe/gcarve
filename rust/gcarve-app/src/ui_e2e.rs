@@ -317,6 +317,10 @@ fn previews_arrive_from_the_second_thread_while_frames_keep_running() {
 fn the_side_panel_fields_take_typing() {
     let mut bad = Vec::new();
     let mut h = harness(true);
+    if h.ctx.content_rect().width() < 760.0 {
+        h.state_mut().test_push("panels"); // narrow windows start with the side panel folded
+        h.run_steps(4);
+    }
     exercise(&mut h, "side panel › Properties", &HashSet::new(), &mut bad);
     for tab in ["Layers", "Toolpaths"] {
         let before: HashSet<_> = nodes(&h).into_iter().map(|n| n.id).collect();
@@ -702,6 +706,49 @@ fn a_quit_asked_for_during_a_save_waits_for_the_save() {
         h.run_steps(1);
     }
     assert!(!h.state().test_quit_waiting(), "and goes on once it has landed");
+}
+
+/// owner 2026-12-03: the side panel's tabs drag into another order, a click still picks a tab, and View › Reset
+/// Layout puts the stock order back
+#[test]
+fn the_side_tabs_are_dragged_into_another_order_and_reset_layout_puts_them_back() {
+    let mut h = harness(true);
+    if h.ctx.content_rect().width() < 760.0 {
+        h.state_mut().test_push("panels");
+        h.run_steps(4);
+    }
+    let tabs = |h: &H| {
+        let mut v: Vec<(String, egui::Rect)> = h.root().query_all(by()).filter_map(|n| n.accesskit_node().label().filter(|l| ["Properties", "Layers"].contains(&l.as_str()) || l.starts_with("Toolpaths")).map(|l| (l, n.rect()))).filter(|(_, r)| r.height() > 30.0).collect();
+        v.sort_by(|a, b| a.1.left().total_cmp(&b.1.left()));
+        v
+    };
+    let order = |h: &H| tabs(h).into_iter().map(|(l, _)| l.chars().take(4).collect::<String>()).collect::<Vec<_>>();
+    assert_eq!(order(&h), ["Prop", "Laye", "Tool"], "the stock order");
+    // Properties, pressed and dragged past the middle of the last tab, let go
+    let t = tabs(&h);
+    let (from, to) = (t[0].1.center(), egui::pos2(t[2].1.right() - 4.0, t[2].1.center().y));
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    for k in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (k as f32 / 6.0)));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(4);
+    assert_eq!(order(&h), ["Laye", "Tool", "Prop"], "Properties is the last tab now");
+    // a plain click still picks a tab: the layer list shows
+    let layers = tabs(&h)[0].1.center();
+    h.event(egui::Event::PointerMoved(layers));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: layers, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    assert!(nodes(&h).iter().any(|n| n.label == "Reorder layer"), "the Layers page opened on a click");
+    assert_eq!(order(&h), ["Laye", "Tool", "Prop"], "a click moves nothing");
+    h.state_mut().test_push("resetlayout");
+    h.run_steps(3);
+    assert_eq!(order(&h), ["Prop", "Laye", "Tool"], "Reset Layout puts the tabs back");
 }
 
 /// inbox #236: layers are put in order by dragging, and a right-click on one offers the rest

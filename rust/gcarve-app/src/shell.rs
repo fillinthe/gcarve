@@ -263,6 +263,24 @@ pub fn op_summary(doc: &Document, op: &Op) -> (String, String) {
     (side, text + &unit)
 }
 
+/// The stored tab order; anything that is not each page once gives the stock order.
+pub fn tab_order_from(text: &str) -> [usize; 3] {
+    let v: Vec<usize> = text.split(',').filter_map(|t| t.trim().parse().ok()).collect();
+    let mut seen = v.clone();
+    seen.sort_unstable();
+    if seen == [0, 1, 2] { [v[0], v[1], v[2]] } else { [0, 1, 2] }
+}
+
+/// `order` with the tab at place `from` taken to place `to` (the others close up).
+pub fn tab_moved(mut order: [usize; 3], from: usize, to: usize) -> [usize; 3] {
+    if from < to {
+        order[from..=to].rotate_left(1);
+    } else {
+        order[to..=from].rotate_right(1);
+    }
+    order
+}
+
 pub struct Shell {
     /// the tool rail shows two columns of tools (store "rail-wide")
     pub rail_wide: bool,
@@ -270,6 +288,10 @@ pub struct Shell {
     pub tour: crate::onboarding::Tour,
     pub cmds: Vec<String>,
     pub side_tab: usize,
+    /// the side panel's tabs left to right, as page numbers (store `taborder`, e.g. "2,0,1"; the same key as GBurn)
+    pub tab_order: [usize; 3],
+    /// the page whose tab is being dragged to a new place
+    pub tab_drag: Option<usize>,
     pub op_sel: Option<usize>,
     /// toolpaths picked with ⌘ / Shift-click in the list (Group puts them in a folder)
     pub op_multi: std::collections::BTreeSet<usize>,
@@ -308,7 +330,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new() -> Self {
-        Shell { rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
+        Shell { rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
     }
     pub fn push(&mut self, id: impl Into<String>) {
         self.cmds.push(id.into());
@@ -1000,6 +1022,7 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
             s.check(i18n::t("Side Panel"), "⇧⌘P", true, panel_open, "panels");
             s.check(i18n::t("Tool Rail"), "", true, rail_open, "rail:toggle");
             s.check(i18n::t("Start Card"), "", true, m.start_card, "startcard");
+            s.item(i18n::t("Reset Layout"), "", true, "resetlayout");
             s.item(i18n::t("Actual Size (100%)"), "⌘2", true, "zoom:100");
             s.sep();
             s.check(i18n::t("Snap"), "", true, canvas.snap, "snap:toggle");
@@ -1138,4 +1161,22 @@ pub fn donate_shown() -> bool {
 pub fn set_donate_shown(on: bool) {
     DONATE.store(if on { 1 } else { 2 }, std::sync::atomic::Ordering::Relaxed);
     if on { crate::store::remove("donate-hidden") } else { crate::store::save("donate-hidden", "1") }
+}
+
+#[cfg(test)]
+mod layout_tests {
+    use super::*;
+
+    /// The side panel's tabs keep a dragged order, and a damaged stored order falls back to the stock one.
+    #[test]
+    fn the_tab_order_moves_one_tab_and_only_reads_a_whole_order() {
+        assert_eq!(tab_moved([0, 1, 2], 0, 2), [1, 2, 0]);
+        assert_eq!(tab_moved([0, 1, 2], 2, 0), [2, 0, 1]);
+        assert_eq!(tab_moved([2, 0, 1], 1, 2), [2, 1, 0]);
+        assert_eq!(tab_moved([0, 1, 2], 1, 1), [0, 1, 2]);
+        assert_eq!(tab_order_from("2,0,1"), [2, 0, 1]);
+        for bad in ["", "0,1", "0,0,1", "0,1,3", "a,b,c", "0,1,2,2"] {
+            assert_eq!(tab_order_from(bad), [0, 1, 2], "{bad:?}");
+        }
+    }
 }

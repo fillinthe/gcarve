@@ -21,9 +21,35 @@ pub fn inspector(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Op
     ui.horizontal(|ui| {
         let tabs = [i18n::t("Properties"), i18n::t("Layers"), if warnings.is_empty() { i18n::t("Toolpaths") } else { i18n::t("Toolpaths ⚠") }];
         let accents = [theme::mode_design(), theme::group_setup(), theme::mode_toolpaths()];
-        for (i, t) in tabs.iter().enumerate() {
-            if theme::tab(ui, sh.side_tab == i, t, accents[i]).clicked() {
+        // the tabs can be dragged sideways into another order. The drag is followed by page: the tab widget's own
+        // id comes from its place in the row, so egui would drop the drag the moment the tab changes places.
+        let mut rects = [egui::Rect::NOTHING; 3];
+        for (k, i) in sh.tab_order.into_iter().enumerate() {
+            let tab = theme::tab(ui, sh.side_tab == i, tabs[i], accents[i]);
+            rects[k] = tab.rect;
+            let grip = ui.interact(tab.rect, ui.id().with(("side-tab", i)), egui::Sense::click_and_drag());
+            if tab.clicked() || grip.clicked() {
                 sh.side_tab = i;
+            }
+            if grip.drag_started() {
+                sh.tab_drag = Some(i);
+            }
+            if sh.tab_drag == Some(i) {
+                ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+            } else if grip.hovered() {
+                grip.on_hover_text(i18n::t("Drag to put the tabs in another order"));
+            }
+        }
+        if let Some(page) = sh.tab_drag {
+            let from = sh.tab_order.iter().position(|&p| p == page).unwrap_or(0);
+            if let Some(x) = ui.input(|i| i.pointer.primary_down().then(|| i.pointer.latest_pos()).flatten()).map(|p| p.x) {
+                // past the middle of a neighbour, in the direction of the drag: the tabs change places
+                if let Some(to) = (0..3).find(|&k| (k > from && x > rects[k].center().x) || (k < from && x < rects[k].center().x)) {
+                    sh.tab_order = shell::tab_moved(sh.tab_order, from, to);
+                }
+            } else {
+                sh.tab_drag = None;
+                crate::store::save("taborder", &sh.tab_order.map(|p| p.to_string()).join(","));
             }
         }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

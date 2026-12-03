@@ -5,6 +5,7 @@
 /// (question, answer, command to run from the "Do it" button or "")
 pub const TOPICS: &[gcarve_ui::guide::Topic] = &[ // i18n
     // getting started
+    ("Rearrange the side panel\u{2019}s tabs, or get the stock layout back", "Drag a tab of the side panel (Properties, Layers, Toolpaths) sideways to put the tabs in the order you like; it is remembered on this computer. View › Reset Layout puts the tabs back, shows the side panel and the tool rail again and unfolds every list.", "resetlayout"),
     ("Show the Getting Started guide again", "Help › Getting Started Guide: a five-step checklist at the top of the side panel (drawing, machine, toolpath, simulate, export) that ticks itself off. Hide the guide hides it for good.", "tour:show"),
     ("Start a job / set the board size", "Toolpaths tab › Board (or the pencil next to the board line under the canvas): size, thickness, material, where XY zero and Z zero are.", "board"),
     ("Choose my machine", "Toolpaths tab › Machine. Its size and spindle limit the suggested feeds, and its controller picks the right post-processor.", "machine"),

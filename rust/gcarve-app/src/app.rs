@@ -1157,6 +1157,14 @@ impl App {
             }
             ("update", _) => self.help.open_update(ctx),
             ("panels", _) => self.right_open = !self.right_open,
+            ("resetlayout", _) => {
+                // the stock interface again: tabs in their order, both side columns shown, every list unfolded
+                self.shell.tab_order = [0, 1, 2];
+                crate::store::remove("taborder");
+                (self.left_open, self.right_open) = (true, true);
+                self.shell.folded.clear();
+                self.status = i18n::t("The layout is back to how it started.").into();
+            }
             ("rail", "toggle") => self.left_open = !self.left_open,
             ("snap", "toggle") => self.canvas.snap = !self.canvas.snap,
             ("units", u) => {
