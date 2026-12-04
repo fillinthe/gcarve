@@ -736,6 +736,26 @@ fn a_circle_takes_a_new_diameter_from_its_box_and_a_rectangle_has_no_such_box() 
     let b = gcarve_core::geom::bounds(&doc.shapes[0].c);
     assert!(((b.x1 - b.x0) - 5.127).abs() < 1e-6 && ((b.y1 - b.y0) - 5.127).abs() < 1e-6, "the circle is 5.127 across both ways: {b:?}");
     assert!(field(&h).is_some_and(|n| n.value.starts_with("5.127")), "and the box shows it");
+    // the sender's follow-up: a value typed and then left without Enter (a phone keyboard's Done, Tab, a click
+    // elsewhere) fell back to the old one. Leaving the box applies it; Esc gives it up.
+    let width = |h: &mut H| {
+        let b = gcarve_core::geom::bounds(&h.state_mut().test_doc().shapes[0].c);
+        b.x1 - b.x0
+    };
+    for (text, leave, want) in [("6.25", egui::Key::Tab, 6.25), ("9", egui::Key::Escape, 6.25)] {
+        let f = field(&h).expect("the Diameter box");
+        assert!(click(&mut h, &f.id));
+        h.run_steps(2);
+        h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+        h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == f.id).expect("the box").type_text(text);
+        h.run_steps(1);
+        h.key_press(leave);
+        h.run_steps(4);
+        assert!((width(&mut h) - want).abs() < 1e-6, "typed {text}, left with {leave:?}: the circle is {} across, not {want}", width(&mut h));
+        if leave == egui::Key::Tab {
+            assert!(field(&h).is_some_and(|n| n.value.starts_with("6.25")), "the box shows the new size, not {:?}", field(&h).map(|n| n.value));
+        } // Esc also lets go of the circle, so the box is gone
+    }
 }
 
 /// owner 2026-12-03: the side panel's tabs drag into another order, a click still picks a tab, and View › Reset

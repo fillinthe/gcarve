@@ -141,11 +141,16 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
             let (fx, fy) = gcarve_core::document::anchor_frac(canvas.selection_anchor()); // X / Y read at the Grows from point (VCarve's anchor)
             sh.edit = [("x", b.x0 + fx * b.w()), ("y", b.y0 + fy * b.h()), ("w", b.w()), ("h", b.h())].map(|(k, v)| bound.get(k).cloned().unwrap_or_else(|| format!("{:.dec$}", v * u)));
             sh.edit_for = canvas.selected();
+            sh.edit_was = sh.edit.clone();
         }
     } else {
         sh.edit = Default::default();
+        sh.edit_was = Default::default();
         sh.edit_for = None;
     }
+    // A typed value is applied on Enter, and also when the field is left with new text in it (Tab, a click elsewhere,
+    // a phone keyboard's Done, which sends no Enter): inbox #246, a typed diameter "fell back". Esc gives it up.
+    let left_changed = |ui: &egui::Ui, r: &egui::Response, now: &str, was: &str| r.lost_focus() && (ui.input(|i| i.key_pressed(egui::Key::Enter)) || (now != was && !ui.input(|i| i.key_pressed(egui::Key::Escape))));
     let (mut commit, mut diameter) = (None, false);
     sh.edit_focus = false;
     if sel == 0 {
@@ -167,7 +172,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                     let picked = crate::units::suggest_variables(ui, &r, &mut sh.edit[i], &canvas.doc);
                     let listing = ui.data(|d| d.get_temp::<(egui::Rect, usize)>(r.id.with("var-suggest")).is_some());
                     sh.edit_focus |= r.has_focus() || listing || picked;
-                    if r.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
+                    if left_changed(ui, &r, &sh.edit[i], &sh.edit_was[i]) && !listing && !picked {
                         commit = Some(i);
                     }
                 }
@@ -180,13 +185,15 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                 let w = ui.available_width() - 6.0;
                 let r = ui.push_id("diameter", |ui| theme::unit_field(ui, &mut sh.edit[2], uname, w)).inner.labelled_by(label.id);
                 sh.edit_focus |= r.has_focus();
-                if r.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
+                if left_changed(ui, &r, &sh.edit[2], &sh.edit_was[2]) {
                     diameter = true;
                 }
             });
         }
     });
-    if diameter {
+    if sh.edit_for != canvas.selected() {
+        // the selection changed under the field (a click on another shape took the focus): the text was for the old one
+    } else if diameter {
         canvas.set_selection_field("w", &sh.edit[2].clone(), true);
         sh.edit_for = None;
     } else if let Some(i) = commit {

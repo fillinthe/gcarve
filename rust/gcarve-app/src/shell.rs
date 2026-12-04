@@ -319,6 +319,8 @@ pub struct Shell {
     pub rot_text: String,
     pub edit: [String; 4], // inspector X/Y/W/H text being edited
     pub edit_for: Option<i32>,
+    /// what the X / Y / W / H fields showed when they were last filled in: a field left with other text is applied
+    pub edit_was: [String; 4],
     pub edit_focus: bool, // one of the X/Y/W/H fields had the keyboard last frame (its text is then not refilled)
     pub zoom_text: String,
     pub canvas_rect: egui::Rect,
@@ -330,7 +332,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new() -> Self {
-        Shell { rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
+        Shell { rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_was: Default::default(), edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
     }
     pub fn push(&mut self, id: impl Into<String>) {
         self.cmds.push(id.into());

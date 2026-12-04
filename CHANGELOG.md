@@ -2,6 +2,11 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.48 (2026-12-03)
+
+Fixes
+- A size typed into Properties (X, Y, W, H or a circle's Diameter) is applied when you leave the box: Tab, a click elsewhere, or Done on a touch keyboard. It was applied on Enter only and otherwise fell back to the old value. Esc still gives the typed text up.
+
 ## 0.1.47 (2026-12-03)
 
 New
