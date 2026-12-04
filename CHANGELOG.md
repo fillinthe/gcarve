@@ -2,6 +2,11 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.47 (2026-12-03)
+
+New
+- With one circle selected, Properties shows a Diameter box under X / Y / W / H. Type the new size and press Enter: the circle resizes and stays round, whatever "Keep proportions" is set to.
+
 ## 0.1.46 (2026-12-03)
 
 New

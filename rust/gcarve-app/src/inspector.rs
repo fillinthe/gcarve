@@ -146,7 +146,7 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         sh.edit = Default::default();
         sh.edit_for = None;
     }
-    let mut commit = None;
+    let (mut commit, mut diameter) = (None, false);
     sh.edit_focus = false;
     if sel == 0 {
         next_step(ui, sh, canvas);
@@ -173,8 +173,23 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
                 }
             });
         }
+        // a circle: its diameter by name (it is the W box, with H always following)
+        if canvas.selected_circle() {
+            ui.horizontal(|ui| {
+                let label = ui.add(egui::Label::new(RichText::new(i18n::t("Diameter")).color(theme::text())));
+                let w = ui.available_width() - 6.0;
+                let r = ui.push_id("diameter", |ui| theme::unit_field(ui, &mut sh.edit[2], uname, w)).inner.labelled_by(label.id);
+                sh.edit_focus |= r.has_focus();
+                if r.lost_focus() && ui.input(|inp| inp.key_pressed(egui::Key::Enter)) {
+                    diameter = true;
+                }
+            });
+        }
     });
-    if let Some(i) = commit {
+    if diameter {
+        canvas.set_selection_field("w", &sh.edit[2].clone(), true);
+        sh.edit_for = None;
+    } else if let Some(i) = commit {
         canvas.set_selection_field(["x", "y", "w", "h"][i], &sh.edit[i].clone(), sh.lock_aspect); // a variable binds, a value unbinds (params.rs)
         sh.edit_for = None;
     }

@@ -708,6 +708,36 @@ fn a_quit_asked_for_during_a_save_waits_for_the_save() {
     assert!(!h.state().test_quit_waiting(), "and goes on once it has landed");
 }
 
+/// inbox #246: a drawn circle shows a Diameter box under Properties; a typed size keeps it round. A rectangle has none.
+#[test]
+fn a_circle_takes_a_new_diameter_from_its_box_and_a_rectangle_has_no_such_box() {
+    let start = |tool: &str| {
+        let mut h = harness(false);
+        assert!(draw_by_click(&mut h, tool, None), "{tool}: drawn by a click");
+        if h.ctx.content_rect().width() < 760.0 {
+            h.state_mut().test_push("panels"); // after drawing: on a phone the open panel covers the board
+            h.run_steps(4);
+        }
+        h.state_mut().test_push("selectall");
+        h.run_steps(4);
+        h
+    };
+    let field = |h: &H| nodes(h).into_iter().find(|n| n.role == accesskit::Role::TextInput && n.label == "Diameter");
+    assert!(field(&start("tool:rect")).is_none(), "a rectangle has no Diameter box");
+    let mut h = start("tool:ellipse");
+    let f = field(&h).expect("a circle shows the Diameter box");
+    assert!(click(&mut h, &f.id));
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == f.id).expect("the box").type_text("5.127");
+    h.key_press(egui::Key::Enter);
+    h.run_steps(4);
+    let doc = h.state_mut().test_doc();
+    let b = gcarve_core::geom::bounds(&doc.shapes[0].c);
+    assert!(((b.x1 - b.x0) - 5.127).abs() < 1e-6 && ((b.y1 - b.y0) - 5.127).abs() < 1e-6, "the circle is 5.127 across both ways: {b:?}");
+    assert!(field(&h).is_some_and(|n| n.value.starts_with("5.127")), "and the box shows it");
+}
+
 /// owner 2026-12-03: the side panel's tabs drag into another order, a click still picks a tab, and View › Reset
 /// Layout puts the stock order back
 #[test]

@@ -320,6 +320,10 @@ impl Canvas {
     pub fn selected(&self) -> Option<i32> {
         self.sel.iter().next().copied()
     }
+    /// One circle and nothing else is picked: Properties then offers a Diameter box (inbox #246).
+    pub fn selected_circle(&self) -> bool {
+        self.sel.len() == 1 && self.selected().and_then(|id| self.doc.shapes.iter().find(|s| s.id == id)).is_some_and(|s| crate::edit_ops::is_circle(&s.c))
+    }
     pub fn selection_count(&self) -> usize {
         self.sel.len()
     }

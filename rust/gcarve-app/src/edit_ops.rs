@@ -1754,7 +1754,7 @@ impl VecFilter {
 }
 
 /// closed, as wide as tall, every outline point within 1 % of the radius from the centre
-fn is_circle(c: &Contour) -> bool {
+pub(crate) fn is_circle(c: &Contour) -> bool {
     let b = bounds(c);
     let (w, h) = (b.x1 - b.x0, b.y1 - b.y0);
     if !c.closed || w <= 0.0 || (w - h).abs() > 0.01 * w {
