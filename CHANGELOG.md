@@ -2,6 +2,12 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.49 (2026-12-05)
+
+Fixes (safety)
+- A pocket or profile cut in several passes could cut part of the shape at full depth before the pass above it, when GCarve reordered the cuts for shorter travel (seen on a two-shape pocket). Every pass is now cut before the pass below it over the same ground.
+- With posts whose start doesn't lift Z (Estlcam, GRBL, Mach and others), a file's first move went sideways at whatever height the bit was. Files now lift Z to the safe height first.
+
 ## 0.1.48 (2026-12-03)
 
 Fixes

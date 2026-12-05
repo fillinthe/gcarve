@@ -39,14 +39,26 @@ pub fn split_segments(tp: &Toolpath) -> Vec<Segment> {
 
 /// Visit order for blocks with fixed direction: nearest neighbour from home, then single-block relocations.
 pub fn order_blocks(starts: &[Pt], ends: &[Pt], home: Pt) -> Vec<usize> {
+    order_blocks_after(starts, ends, home, &vec![Vec::new(); starts.len()])
+}
+
+/// `order_blocks` where block `b` may only come after every block in `after[b]` (a deeper pass after the pass above
+/// it over the same ground: inbox #264, a pocket cut a stretch at full depth before its first pass).
+pub fn order_blocks_after(starts: &[Pt], ends: &[Pt], home: Pt, after: &[Vec<usize>]) -> Vec<usize> {
     let n = starts.len();
+    let mut waits: Vec<Vec<usize>> = vec![Vec::new(); n]; // the blocks that wait for b
+    for (b, a) in after.iter().enumerate() {
+        for &p in a {
+            waits[p].push(b);
+        }
+    }
     let mut order = Vec::with_capacity(n);
     let mut used = vec![false; n];
     let mut cur = home;
     for _ in 0..n {
         let (mut best, mut bd) = (0, 1e300);
         for i in 0..n {
-            if !used[i] {
+            if !used[i] && after[i].iter().all(|&p| used[p]) {
                 let d = dist(cur, starts[i]);
                 if d < bd {
                     bd = d;
@@ -82,7 +94,11 @@ pub fn order_blocks(starts: &[Pt], ends: &[Pt], home: Pt) -> Vec<usize> {
             let mut o = order.clone();
             o.remove(i);
             let (mut best_delta, mut best_j) = (-1e-9, usize::MAX);
-            for j in 0..=o.len() {
+            // it may only land after the blocks it waits for and before the blocks waiting for it
+            let at = |q: usize| o.iter().position(|&x| x == q).unwrap_or(0);
+            let lo = after[blk].iter().map(|&p| at(p) + 1).max().unwrap_or(0);
+            let hi = waits[blk].iter().map(|&q| at(q)).min().unwrap_or(o.len());
+            for j in lo..=hi.min(o.len()) {
                 let inn = (if j == 0 { d_home(blk) } else { d(o[j - 1], blk) }) + if j < o.len() { d(blk, o[j]) } else { 0.0 };
                 let out = if j >= o.len() {
                     0.0
@@ -135,8 +151,18 @@ pub fn optimize_order(tp: &mut Toolpath, home: Pt) {
     if blocks.len() < 3 {
         return;
     }
+    // a block going deeper over ground an earlier block cuts stays after it: passes keep their depth order
+    let boxes: Vec<Rect> = blocks.iter().map(|&(a, z)| {
+        let mut r = Rect::default();
+        for s in &segs[a..=z] {
+            r.add_rect(&s.bbox);
+        }
+        r
+    }).collect();
+    let low: Vec<f64> = blocks.iter().map(|&(a, z)| tp.moves[segs[a].first..=segs[z].last].iter().filter_map(|m| m.z).fold(f64::MAX, f64::min)).collect();
+    let after: Vec<Vec<usize>> = (0..blocks.len()).map(|b| (0..b).filter(|&p| low[b] < low[p] - 1e-9 && boxes[p].intersects(&boxes[b])).collect()).collect();
     let mut out: Vec<Move> = Vec::with_capacity(tp.moves.len());
-    for bi in order_blocks(&starts, &ends, home) {
+    for bi in order_blocks_after(&starts, &ends, home, &after) {
         for s in &segs[blocks[bi].0..=blocks[bi].1] {
             out.extend_from_slice(&tp.moves[s.first..=s.last]);
         }

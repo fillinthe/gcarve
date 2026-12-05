@@ -566,6 +566,39 @@ fn safe_tool_change(block: &str, mc: bool) -> String {
     if safe_footer(block, mc) == block { block.to_string() } else { format!("{}\n{block}", if mc { "M22" } else { "M5" }) }
 }
 
+/// Does this block of post lines move Z (a lift before the first sideways move)? Comments are not counted.
+fn lifts_z(block: &str) -> bool {
+    block.lines().any(|l| {
+        let mut t = String::new();
+        let mut depth = 0;
+        for ch in l.split(';').next().unwrap_or("").chars() {
+            match ch {
+                '(' | '[' => depth += 1,
+                ')' | ']' => depth -= 1,
+                _ if depth == 0 => t.push(ch),
+                _ => {}
+            }
+        }
+        let t = t.replace("{ZZERO}", "");
+        t.char_indices().any(|(i, c)| c == 'Z' && t[i + 1..].starts_with(|n: char| n.is_ascii_digit() || n == '-' || n == '{' || n == '.'))
+    })
+}
+
+/// A file's first move goes sideways at whatever height the bit is, then down from the lift height (VCarve's own
+/// order, safe where the header lifts first, as WinCNC's G53 Z0 does). When nothing before it lifts Z, the lift
+/// comes first (inbox #264: an Estlcam file rapided sideways before raising Z).
+fn lift_first<'a>(j: &'a Job, before: &str) -> std::borrow::Cow<'a, Job> {
+    let starts_sideways = j.toolpaths.first().is_some_and(|t| {
+        t.moves.len() >= 2 && t.moves[0].kind == MoveType::Rapid && t.moves[0].z.is_none() && t.moves[1].kind == MoveType::Rapid && t.moves[1].x.is_none() && t.moves[1].y.is_none() && t.moves[1].z.is_some()
+    });
+    if !starts_sideways || lifts_z(before) {
+        return std::borrow::Cow::Borrowed(j);
+    }
+    let mut j = j.clone();
+    j.toolpaths[0].moves.swap(0, 1);
+    std::borrow::Cow::Owned(j)
+}
+
 /// Renders one or more files. With `tool_change` empty: one file per job (tool). Otherwise a single combined file.
 pub fn post_jobs(jobs: &[Job], def: &PostDef) -> Vec<PostOutput> {
     // plasma: a torch's job is never written by the router templates (they hold the spindle on across rapids), and
@@ -674,7 +707,7 @@ fn render_jobs(jobs: &[Job], def: &PostDef) -> Vec<PostOutput> {
             let mut out = String::new();
             c.emit_lines(&mut out, &def.header);
             emit_notes(&mut out, def, &j.notes);
-            emit_job(&mut out, &mut c, j, if j.slot > 0 { j.slot } else { n });
+            emit_job(&mut out, &mut c, &lift_first(j, &def.header), if j.slot > 0 { j.slot } else { n });
             c.emit_lines(&mut out, &safe_footer(&def.footer, multicam(def)));
             outs.push(PostOutput { filename: format!("{}.{}", j.filename, def.extension), text: number_lines(&out, def) });
         }
@@ -697,7 +730,7 @@ fn render_jobs(jobs: &[Job], def: &PostDef) -> Vec<PostOutput> {
             c.set("RPM", j.rpm.to_string());
             c.emit_lines(&mut out, &change);
             (c.x, c.y, c.z, c.f, c.after_rapid) = (None, None, None, None, true);
-            emit_job(&mut out, &mut c, j, num);
+            emit_job(&mut out, &mut c, &lift_first(j, &format!("{}\n{change}", def.header)), num);
         }
         c.emit_lines(&mut out, &safe_footer(&def.footer, multicam(def)));
         outs.push(PostOutput { filename: format!("{base}.{}", def.extension), text: number_lines(&out, def) });
@@ -1645,6 +1678,23 @@ mod tests {
             let m5 = lines.iter().rposition(|l| *l == "M5").unwrap();
             assert!(m5 > plunge && lines[m5..].contains(&"M2"), "{text}");
         }
+    }
+
+    /// Inbox #264: an Estlcam file went sideways before it lifted Z. A file whose header doesn't lift Z now lifts first;
+    /// one whose header does (WinCNC's G53 Z0) keeps VCarve's order, sideways then down to the lift height.
+    #[test]
+    fn a_file_lifts_z_before_its_first_sideways_move_unless_the_header_already_did() {
+        let tp = crate::job::Toolpath { name: "Cut".into(), feed_xy: 100.0, feed_z: 30.0, moves: vec![Move::rapid(Some(1.0), Some(1.0), None), Move::rapid(None, None, Some(0.8)), Move::linear(None, None, Some(-0.1)), Move::linear(Some(2.0), None, None)], ..Default::default() };
+        let job = Job { filename: "k".into(), tool: "Bit".into(), rpm: 18000, slot: 1, toolpaths: vec![tp], ..Default::default() };
+        let first_g0 = |id: &str| {
+            let out = post_jobs(std::slice::from_ref(&job), find_post(id).unwrap());
+            out[0].text.lines().find(|l| l.contains("G0") && (l.contains('X') || l.contains('Z'))).unwrap_or_default().to_string()
+        };
+        for id in ["estlcam-mm", "grbl-in", "grbl-mm", "mach3-in"] {
+            let l = first_g0(id);
+            assert!(l.contains('Z') && !l.contains('X'), "{id}: first move {l:?} should lift Z only");
+        }
+        assert!(lifts_z("G90 G20\nG53 Z0\n") && !lifts_z("(Tool: {TOOLNAME})\n[Z Zero: {ZZERO}]\nG90\nM03 S{RPM}\n"));
     }
 
     /// gSender (and Carbide Motion) stop at M6 and measure the new bit: the job is one file, every bit has its M6

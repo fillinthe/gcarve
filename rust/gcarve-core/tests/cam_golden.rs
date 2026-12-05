@@ -130,9 +130,23 @@ fn generators_match_cpp() {
         // A profile cuts holes before the outline round them (inbox #241); C++ took the shorter tour, outline first.
         // The golden's two cuts are compared in the new order, and its G-code file (C++ order) is not compared.
         let holes_first = name == "profile_disc_with_hole";
+        // inbox #264: C++'s short tour cut part of this pocket at full depth before its first pass (91 spots); passes
+        // now keep their depth order, so the same moves come in another order and the G-code text differs
+        let passes_in_order = name == "pocket_letters_eighth";
         let checks = (|| {
             let d_raw = check_result(&c["raw"], &c["raw_warnings"], &raw).map_err(|e| format!("raw: {e}"))?;
-            let d = if holes_first {
+            let d = if passes_in_order {
+                let key = |t: &Toolpath| {
+                    let mut v: Vec<String> = t.moves.iter().map(|m| format!("{:?} {:.4?} {:.4?} {:.4?}", m.kind, m.x, m.y, m.z)).collect();
+                    v.sort();
+                    v
+                };
+                let cpp = paths(&c["paths"]);
+                if cpp.len() != r.paths.len() || cpp.iter().zip(&r.paths).any(|(a, b)| key(a) != key(b)) {
+                    return Err("generate: not the same moves in another order".to_string());
+                }
+                0.0
+            } else if holes_first {
                 let mut cpp = paths(&c["paths"]);
                 let (a, b) = cpp.split_at_mut(1);
                 std::mem::swap(&mut a[0].moves, &mut b[0].moves);
@@ -143,7 +157,7 @@ fn generators_match_cpp() {
             if strs(&c["safety"]) != cam::safety_issues(&ops, &tools, &gen, &m) {
                 return Err("safety lines differ".to_string());
             }
-            if !holes_first && strs(&c["taps"]) != taps {
+            if !holes_first && !passes_in_order && strs(&c["taps"]) != taps {
                 return Err("WinCNC output differs".to_string());
             }
             Ok((d_raw, d))

@@ -3421,6 +3421,45 @@ mod last_pass_tests {
         }
     }
 
+    /// Inbox #264: a two-shape pocket (a maze and a box) cut a long stretch at the full depth first and the first
+    /// pass over it afterwards: the short tour moved passes of one area past each other. No move may cut more than
+    /// one pass depth below what is already cut under it, for any toolpath kind that cuts in passes.
+    #[test]
+    fn no_pass_is_cut_before_the_pass_above_it() {
+        let poly = |p: &[(f64, f64)]| make_polyline(&p.iter().map(|&(x, y)| pt(x, y)).collect::<Vec<_>>(), true);
+        // a maze: a zig-zag channel 0.6 wide, and a separate box
+        let maze = poly(&[(0.0, 0.0), (4.0, 0.0), (4.0, 2.6), (0.6, 2.6), (0.6, 3.2), (4.0, 3.2), (4.0, 3.8), (0.0, 3.8), (0.0, 2.0), (3.4, 2.0), (3.4, 0.6), (0.0, 0.6)]);
+        let boxy = poly(&[(6.0, 0.0), (8.0, 0.0), (8.0, 1.5), (6.0, 1.5)]);
+        let tool = Tool { diameter: 0.125, stepdown: 2.0 / 25.4, feed_xy: 60.0, feed_z: 16.0, ..Default::default() };
+        let m = Material::default();
+        for (kind, name) in [(OpType::Pocket, "pocket"), (OpType::Profile, "profile")] {
+            for raster in [false, true] {
+                let op = Op { kind, name: name.into(), depth: 4.0 / 25.4, stepdown: 2.0 / 25.4, stepover: 0.4, raster, side: Side::Inside, ..Default::default() };
+                let res = generate(&op, &tool, &[maze.clone(), boxy.clone()], &m, None);
+                let cell = 0.02;
+                let mut cut: std::collections::HashMap<(i64, i64), f64> = Default::default();
+                let (mut x, mut y, mut z) = (0.0, 0.0, 1.0);
+                for tp in &res.paths {
+                    for mv in &tp.moves {
+                        let (nx, ny, nz) = (mv.x.unwrap_or(x), mv.y.unwrap_or(y), mv.z.unwrap_or(z));
+                        if mv.kind != MoveType::Rapid && nz < -1e-6 {
+                            let steps = ((nx - x).hypot(ny - y) / (cell / 2.0)).ceil().max(1.0) as usize;
+                            for k in 0..=steps {
+                                let t = k as f64 / steps as f64;
+                                let (px, py, pz) = (x + (nx - x) * t, y + (ny - y) * t, z + (nz - z) * t);
+                                let key = ((px / cell).round() as i64, (py / cell).round() as i64);
+                                let here = cut.get(&key).copied().unwrap_or(0.0);
+                                assert!(pz >= here - op.stepdown - 1e-6, "{name} raster {raster}: cut at z {pz:.4} over material still at {here:.4} at ({px:.2}, {py:.2})");
+                                cut.insert(key, here.min(pz));
+                            }
+                        }
+                        (x, y, z) = (nx, ny, nz);
+                    }
+                }
+            }
+        }
+    }
+
     /// Inbox #241: the short tour took an outline before the holes in it, so the part was cut free with work left
     /// inside. Every cut inside another now comes first, part by part, also for a part nested in a cutout.
     #[test]
