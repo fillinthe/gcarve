@@ -530,6 +530,7 @@ impl Canvas {
                 if !shift {
                     self.sel.clear();
                 }
+                self.relief_pick = self.hit_relief(w).unwrap_or(-1);
                 // a finger on empty canvas pans (phones and tablets have no right button and no space bar)
                 let touch = drag && self.touching;
                 if touch {
@@ -802,6 +803,9 @@ impl Canvas {
                             self.sel.clear();
                             self.sel_changed();
                             self.open_dim_popup(dh, screen);
+                        } else if let Some(id) = self.hit_shape(w).is_none().then(|| self.hit_relief(w)).flatten() {
+                            self.relief_pick = id;
+                            self.requests.push(Request::EditRelief(id));
                         } else if let Some(id) = self.hit_shape(w) {
                             let text = self.doc.find(id).map(|s| s.text).unwrap_or(0);
                             self.sel = BTreeSet::from([id]);

@@ -18,6 +18,8 @@ pub fn kind_name(k: OpType) -> &'static str {
 const BIND_KEYS: [&str; 14] = ["depth", "stepdown", "tabWidth", "tabHeight", "allowance", "peck", "flatDepth", "startDepth", "glueGap", "inlayMargin", "rampIn", "rampOut", "rampLength", "chamferWidth"];
 
 pub struct OpDialog {
+    /// "Use the 3D model's outline" was pressed: the app outlines the models and picks those vectors
+    pub want_outline: bool,
     pub op: Op,
     pub index: Option<usize>,
     f: Fields,
@@ -174,6 +176,7 @@ impl OpDialog {
         f.set_bound("arrayDy", b, op.array_dy);
         let scope = if op.all_vectors { 3 } else if op.layer_scope >= 0 { 1 } else if op.group_scope > 0 { 2 } else { 0 };
         OpDialog {
+            want_outline: false,
             flat: op.flat_depth > 0.0 || op.kind == OpType::Inlay,
             peck: op.peck > 0.0,
             scope,
@@ -244,6 +247,7 @@ impl OpDialog {
         op.rest = k == OpType::Relief && op.rest && !op.waterline;
         op.turn = k == OpType::Pocket && op.turn && doc.material.rotary.is_some();
         op.waterline = k == OpType::Relief && op.waterline;
+        (op.relief_way, op.relief_area) = if k == OpType::Relief { (op.relief_way, op.relief_area) } else { (0, 0) };
         op.rough_stepdown = super::eval_len(&self.rough_step, doc).unwrap_or(op.rough_stepdown).max(0.0);
         op.rough_stepover = (self.rough_pct as f64 / 100.0).clamp(0.05, 1.0);
         op.raster_angle = if matches!(k, OpType::Texture | OpType::Photo) || (k == OpType::Pocket && op.raster) { op.raster_angle.rem_euclid(180) } else if op.raster_angle == 90 { 90 } else { 0 };
@@ -442,6 +446,10 @@ impl OpDialog {
                         ui.set_max_width(wide);
                         if shapes == 0 {
                             ui.add(egui::Label::new(RichText::new(i18n::t("Click shapes on the canvas (Shift adds), or pick a layer")).color(crate::theme::orange())).wrap());
+                            // inbox #236: a drawing of only a 3D model has nothing to cut out round yet
+                            if !doc.reliefs.is_empty() && ui.button(i18n::t("Use the 3D model's outline")).on_hover_text(i18n::t("Draws closed vectors round where the 3D models stand and uses them for this toolpath")).clicked() {
+                                self.want_outline = true;
+                            }
                         }
                         ui.horizontal(|ui| {
                             if shapes > 0 {
@@ -626,9 +634,25 @@ impl OpDialog {
                             hint(ui, i18n::t("of the bit diameter between raster lines (8–12% for a smooth finish)"));
                         });
                         ui.end_row();
-                        ui.label(i18n::t("Direction"));
-                        ui.add_enabled_ui(!self.op.waterline, |ui| combo(ui, "angle", &mut self.op.raster_angle, &[(0, i18n::t("Along X")), (90, i18n::t("Along Y"))], 160.0));
+                        // inbox #236: manual finishing strategies
+                        ui.label(i18n::t("Finish with"));
+                        ui.add_enabled_ui(!self.op.waterline, |ui| {
+                            ui.horizontal(|ui| {
+                                combo(ui, "relief-way", &mut self.op.relief_way, &[(0, i18n::t("Rows")), (1, i18n::t("Rows both ways (X then Y)")), (2, i18n::t("Laps following the outline"))], 220.0);
+                                if self.op.relief_way != 2 {
+                                    combo(ui, "angle", &mut self.op.raster_angle, &[(0, i18n::t("Along X")), (90, i18n::t("Along Y"))], 110.0);
+                                }
+                            });
+                        });
                         ui.end_row();
+                        if self.op.relief_way == 2 && !self.op.waterline {
+                            ui.label("");
+                            ui.vertical(|ui| {
+                                ui.set_width(col);
+                                hint(ui, i18n::t("Laps go round the area's edge, each a stepover further in, the bit riding the surface (a 3D contour / offset finish): no ridges along X or Y."));
+                            });
+                            ui.end_row();
+                        }
                         // waterline: laps at constant height instead of rows (core: waterline.rs)
                         ui.label(i18n::t("Steep sides"));
                         ui.vertical(|ui| {
@@ -678,22 +702,25 @@ impl OpDialog {
                             hint(ui, i18n::t("Finishing follows the model surface with the bit's true shape (ball, flat or V) so it never gouges. Set the model's size, position and depth in Toolpaths > 3D Models."));
                         });
                         ui.end_row();
-                        // selected closed vectors limit the machined area (core: generate_relief boundary)
-                        ui.label(i18n::t("Boundary"));
+                        // where to machine (inbox #236): picked vectors win over the area choice (core: generate_relief_rest)
+                        ui.label(i18n::t("Area"));
                         ui.vertical(|ui| {
+                            ui.set_width(col);
                             let closed = self.op.shape_ids.iter().filter(|id| doc.find(**id).is_some_and(|s| s.c.closed)).count();
-                            ui.horizontal(|ui| {
-                                ui.label(if closed > 0 { i18n::tf("{closed} closed vector(s): only the area inside is machined", &[("closed", &closed)]) } else { i18n::t("Whole model").into() });
-                                if ui.add_enabled(have_sel, egui::Button::new(i18n::t("Use selection"))).clicked() {
+                            if closed > 0 {
+                                ui.horizontal(|ui| {
+                                    ui.label(i18n::tf("Inside {closed} picked vector(s)", &[("closed", &closed)]));
+                                    if ui.button(i18n::t("Clear")).clicked() {
+                                        self.op.shape_ids.clear();
+                                    }
+                                });
+                            } else {
+                                combo(ui, "relief-area", &mut self.op.relief_area, &[(0, i18n::t("The model's box")), (1, i18n::t("Only where the model stands")), (2, i18n::t("The whole board"))], 220.0);
+                                if have_sel && ui.button(i18n::t("Only inside the selected vectors")).clicked() {
                                     self.op.shape_ids = selected.clone();
                                 }
-                                if closed > 0 && ui.button(i18n::t("Clear")).clicked() {
-                                    self.op.shape_ids.clear();
-                                }
-                            });
-                            if closed == 0 {
-                                hint(ui, i18n::t("Select closed vectors (and press Use selection) to machine only inside them."));
                             }
+                            hint(ui, i18n::t("Each area is widened by the bit's radius so the edges get finished. To keep inside your own shape, select closed vectors on the drawing and press the button above."));
                         });
                         ui.end_row();
                         // rest machining: only what the 3D toolpaths above this one (same model) couldn't reach
@@ -1107,6 +1134,18 @@ impl OpDialog {
             }
             keep &= !c;
         });
+        if std::mem::take(&mut self.want_outline) {
+            host.canvas.doc.checkpoint();
+            let ids = host.canvas.outline_models();
+            if ids.is_empty() {
+                *host.message = i18n::t("Nothing stands above the base to outline").into();
+            } else {
+                self.op.shape_ids = ids;
+                (self.op.layer_scope, self.op.group_scope, self.op.all_vectors) = (-1, 0, false);
+                self.scope = 0;
+                host.canvas.mutated();
+            }
+        }
         if ok {
             let op = self.apply(&host.canvas.doc);
             host.canvas.doc.checkpoint();

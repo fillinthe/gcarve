@@ -90,6 +90,8 @@ pub enum Request {
     /// new text; true = along the selected curve
     Text(bool),
     EditText(i32),
+    /// double-click on a 3D model: its settings (3D Models dialog at that model)
+    EditRelief(i32),
     /// an app command id (shell ids: "kind:0", "link", "zoom:fit"…), run by the app at the end of the frame
     Cmd(&'static str),
 }
@@ -311,6 +313,8 @@ pub struct Canvas {
     pub(crate) relief_tex: crate::reliefs::ReliefTextures,
     /// model being dragged: id, its corner at the press
     pub(crate) relief_drag: (i32, Pt),
+    /// the 3D model picked on the drawing (Select tool click on it; -1 none): Properties shows it (inbox #236)
+    pub relief_pick: i32,
 }
 
 impl Canvas {
@@ -450,6 +454,7 @@ impl Default for Canvas {
             grid: GridPrefs { rulers: false, ..GridPrefs::default() }, // the app turns rulers on (View ▸ Rulers); tests keep the bare view
             relief_tex: Default::default(),
             relief_drag: (-1, Pt::default()),
+            relief_pick: -1,
         }
     }
 }

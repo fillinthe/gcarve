@@ -380,6 +380,12 @@ pub(crate) fn op_json(op: &Op, tools: &[Tool]) -> Value {
             m.insert("steepAngle".into(), json!(op.steep_angle));
         }
     }
+    if op.relief_way != 0 {
+        m.insert("reliefWay".into(), json!(op.relief_way));
+    }
+    if op.relief_area != 0 {
+        m.insert("reliefArea".into(), json!(op.relief_area));
+    }
     if op.countersink > 0.0 {
         m.insert("countersink".into(), json!(op.countersink));
     }
@@ -499,6 +505,8 @@ pub(crate) fn op_from(o: &Value, tool_count: i32) -> Op {
         turn: flag(o, "turn", false),
         waterline: flag(o, "waterline", false),
         steep_angle: num(o, "steepAngle", 0.0).clamp(0.0, 85.0),
+        relief_way: int(o, "reliefWay", 0).clamp(0, 2) as u8,
+        relief_area: int(o, "reliefArea", 0).clamp(0, 2) as u8,
         fit_holes: flag(o, "fitHoles", false),
         start_first: flag(o, "startFirst", false),
         corner_relief: int(o, "cornerRelief", 0).clamp(0, 2) as u8,
@@ -674,6 +682,9 @@ pub fn save_project(d: &Document) -> String {
             if r.spin != 0 {
                 ob.insert("spin".into(), json!(r.spin));
             }
+            if r.rot != [0.0; 3] {
+                ob.insert("rot".into(), json!(r.rot));
+            }
             if r.pic.is_empty() && !r.height.is_empty() {
                 // a 3D model's height map travels with the project (opens on any computer and on the web)
                 ob.insert("heights".into(), json!({"nx": r.nx, "ny": r.ny, "data": crate::relief::pack_heights(&r.height)}));
@@ -797,6 +808,7 @@ pub fn load_project(text: &str) -> Result<Document, String> {
             free: flag(o, "free", false),
             up: int(o, "up", 0).clamp(0, 5) as u8,
             spin: int(o, "spin", 0).clamp(0, 3) as u8,
+            rot: { let a = arr(get(o, "rot")); [0, 1, 2].map(|i| a.get(i).map_or(0.0, |v| to_f64(v, 0.0))) },
             ..Default::default()
         })
         .zip(arr(get(&root, "reliefs")))

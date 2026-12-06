@@ -605,7 +605,7 @@ impl Dialogs {
             }
             Request::Text(on_path) => self.text.open_new(canvas, on_path),
             Request::EditText(id) => self.text.open_for(canvas, id),
-            Request::Cmd(_) => {} // taken by the app (App::ui)
+            Request::Cmd(_) | Request::EditRelief(_) => {} // taken by the app (App::ui)
         }
     }
 

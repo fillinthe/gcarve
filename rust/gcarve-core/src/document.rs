@@ -449,6 +449,13 @@ pub struct Op {
     pub waterline: bool,
     /// waterline: only where the surface is steeper than this, degrees (0 = whole laps; JSON "steepAngle")
     pub steep_angle: f64,
+    /// relief finishing (inbox #236, Rust only): `relief_way` 0 rows (`raster_angle`), 1 rows along X then along Y
+    /// (JSON "reliefWay"), 2 laps that follow the outline inwards, a stepover apart (offset / 3D contour). Waterline is
+    /// its own switch above
+    pub relief_way: u8,
+    /// relief: where to machine when no boundary vectors are picked: 0 the model's box (+ a bit radius), 1 only where the
+    /// model stands (its outline + a bit radius), 2 the whole board (JSON "reliefArea")
+    pub relief_area: u8,
     /// profile: each cut starts at the point of the ring nearest the vector's first node (Node tool ▸ right-click a
     /// node ▸ Make Start Point) instead of the lowest point
     pub start_first: bool,
@@ -567,6 +574,8 @@ impl Default for Op {
             turn: false,
             waterline: false,
             steep_angle: 0.0,
+            relief_way: 0,
+            relief_area: 0,
             fit_holes: false,
             start_first: false,
             corner_relief: 0,
@@ -644,6 +653,8 @@ pub struct Relief {
     /// new up (Rust only, JSON "up" / "spin" when set); needs the model's triangles (`tris`) to take effect
     pub up: u8,
     pub spin: u8,
+    /// free turn after `up` / `spin`, degrees about X, then Y, then Z (JSON "rot" when set; "Lay flat on a face" sets it)
+    pub rot: [f64; 3],
     /// the model's triangles as read from its file, kept for this session so it can be turned (not saved)
     pub tris: Option<std::sync::Arc<Vec<crate::relief::Triangle>>>,
 }
@@ -677,6 +688,7 @@ impl Default for Relief {
             free: false,
             up: 0,
             spin: 0,
+            rot: [0.0; 3],
             tris: None,
         }
     }

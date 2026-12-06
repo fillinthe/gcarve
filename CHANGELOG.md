@@ -2,6 +2,18 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.52 (2026-12-06)
+
+New
+- Click a 3D model on the drawing to pick it: Properties shows its size and depth, Cut the part free, and buttons for its settings, a 3D toolpath, Cut it out with tabs and View in 3D. Double-click it to open its settings.
+- A 3D view while designing: press 3D under the drawing (or View › 3D View of the Models) to turn the board and the models as they will be carved.
+- 3D Models: Tilt turns a model any angle about X, Y and Z, and "Lay flat on its biggest face" puts its largest flat face down on the board.
+- "Cut it out with tabs": outlines the models and adds a through Profile with 4 tabs in one step. Profile, Pocket and the other toolpaths offer "Use the 3D model's outline" when a drawing has only a 3D model.
+- 3D toolpaths: Finish with Rows, Rows both ways (X then Y) or Laps following the outline (a 3D contour), and an Area choice: the model's box, only where the model stands, or the whole board (or inside selected vectors).
+
+Fixes
+- The toolpath buttons were greyed out on a drawing with only a 3D model in it.
+
 ## 0.1.51 (2026-12-06)
 
 New

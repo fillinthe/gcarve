@@ -160,6 +160,54 @@ pub fn oriented(tris: &[Triangle], up: u8, spin: u8) -> Vec<Triangle> {
     tris.iter().map(|t| Triangle { a: turn(t.a), b: turn(t.b), c: turn(t.c) }).collect()
 }
 
+/// The model as it lies on the board: `up` / `spin`, then the free turn `rot` (degrees about X, then Y, then Z)
+pub fn posed(tris: &[Triangle], r: &Relief) -> Vec<Triangle> {
+    let t = oriented(tris, r.up, r.spin);
+    if r.rot == [0.0; 3] {
+        return t;
+    }
+    let [a, b, c] = r.rot.map(|d| d.to_radians());
+    let turn = |p: Pt3| {
+        let (y, z) = (p.y * a.cos() - p.z * a.sin(), p.y * a.sin() + p.z * a.cos());
+        let (x, z) = (p.x * b.cos() + z * b.sin(), -p.x * b.sin() + z * b.cos());
+        let (x, y) = (x * c.cos() - y * c.sin(), x * c.sin() + y * c.cos());
+        Pt3 { x, y, z }
+    };
+    t.iter().map(|q| Triangle { a: turn(q.a), b: turn(q.b), c: turn(q.c) }).collect()
+}
+
+/// "Lay flat on its biggest face" (inbox #236): the turn about X then Y (degrees, for `Relief::rot` with up = spin = 0)
+/// that puts the largest flat face of the model (triangles whose normals agree within about 2°, by area) face down
+/// on the board. None for an empty model.
+pub fn lay_flat_angles(tris: &[Triangle]) -> Option<[f64; 3]> {
+    // ponytail: bins normals on a 2° grid of (azimuth, elevation); a face split across a bin edge counts as two
+    let mut bins: std::collections::HashMap<(i32, i32), (f64, [f64; 3])> = std::collections::HashMap::new();
+    for t in tris {
+        let (u, v) = ([t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z], [t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z]);
+        let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+        let area = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if area < 1e-15 {
+            continue;
+        }
+        let n = n.map(|c| c / area);
+        let key = ((n[1].atan2(n[0]).to_degrees() / 2.0).round() as i32 % 180, (n[2].clamp(-1.0, 1.0).asin().to_degrees() / 2.0).round() as i32);
+        let key = if key.1.abs() == 45 { (0, key.1) } else { key }; // straight up / down: one bin whatever the azimuth
+        let e = bins.entry(key).or_insert((0.0, [0.0; 3]));
+        e.0 += area;
+        for (sum, c) in e.1.iter_mut().zip(n) {
+            *sum += c * area;
+        }
+    }
+    let (_, (_, n)) = bins.into_iter().max_by(|a, b| a.1 .0.total_cmp(&b.1 .0))?;
+    let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+    let [x, y, z] = n.map(|c| c / l);
+    // about X by a takes the normal into the XZ plane (z' = |(y, z)|); about Y by b then points it straight down
+    let a = y.atan2(z);
+    let z1 = y.hypot(z);
+    let b = x.atan2(-z1);
+    Some([a.to_degrees(), b.to_degrees(), 0.0].map(|d| if d.abs() < 1e-9 { 0.0 } else { d }))
+}
+
 impl Relief {
     /// the board level round the model: the top (a relief carved in), or the model's lowest point (a part cut free)
     pub fn outside(&self) -> f64 {
@@ -318,14 +366,13 @@ pub(crate) fn add_simplified(out: &mut Vec<Move>, pts: &[[f64; 3]], tol: f64) {
 /// at `floor_z`.
 #[allow(clippy::too_many_arguments)]
 /// `rest`: rest machining of one patch, the rows kept to its box (min x, min y, max x, max y)
-fn raster(r: &Relief, m: &Material, along_x: bool, sample: f64, inside_clip: &dyn Fn(f64, f64) -> bool, t: &Tool, step_frac: f64, tp: &mut Toolpath, allowance: f64, floor_z: f64, roughing: bool, rest: Option<Rect>) {
+/// `span`: the area the rows cover (kept on the board)
+fn raster(r: &Relief, m: &Material, along_x: bool, sample: f64, inside_clip: &dyn Fn(f64, f64) -> bool, t: &Tool, step_frac: f64, tp: &mut Toolpath, allowance: f64, floor_z: f64, roughing: bool, rest: Option<Rect>, span: Rect) {
     let step = 0.002_f64.max(clampf(step_frac, 0.02, 1.0) * t.cut_diameter());
-    let rad = t.cut_diameter() / 2.0;
-    // cover the relief plus a cutter radius so edges get finished
-    let mut u0 = (if along_x { r.x } else { r.y }) - rad;
-    let mut u1 = (if along_x { r.x + r.w } else { r.y + r.h }) + rad;
-    let mut v0 = (if along_x { r.y } else { r.x }) - rad;
-    let mut v1 = (if along_x { r.y + r.h } else { r.x + r.w }) + rad;
+    let mut u0 = if along_x { span.x0 } else { span.y0 };
+    let mut u1 = if along_x { span.x1 } else { span.y1 };
+    let mut v0 = if along_x { span.y0 } else { span.x0 };
+    let mut v1 = if along_x { span.y1 } else { span.x1 };
     u0 = u0.max(0.0);
     v0 = v0.max(0.0);
     u1 = u1.min(if along_x { m.w } else { m.h });
@@ -398,6 +445,57 @@ fn raster(r: &Relief, m: &Material, along_x: bool, sample: f64, inside_clip: &dy
     }
     if !first {
         rapid_to(tp, cur, Some(m.retract_z));
+    }
+}
+
+fn rect_contour(x0: f64, y0: f64, x1: f64, y1: f64) -> Contour {
+    crate::geom::make_polyline(&[pt(x0, y0), pt(x1, y0), pt(x1, y1), pt(x0, y1)], true)
+}
+
+/// Offset finishing (VCarve / Fusion "3D contour", inbox #236): laps that follow the region's outline, each a stepover
+/// further in, the bit riding the model's surface; outermost lap first, a lift between laps.
+fn laps(r: &Relief, m: &Material, region: &[Contour], sample: f64, t: &Tool, step_frac: f64, tp: &mut Toolpath) {
+    let step = 0.002_f64.max(clampf(step_frac, 0.02, 1.0) * t.cut_diameter());
+    let start = crate::vecops::same_direction(region);
+    let mut first = true;
+    // ponytail: at most 4,000 laps (a board-wide area at a tiny stepover); more would stop short of the middle
+    for k in 0..4000 {
+        let rings = if k == 0 { start.clone() } else { crate::vecops::offset_contours(&start, -(k as f64) * step, true) };
+        if rings.is_empty() {
+            break;
+        }
+        for c in rings.iter().filter(|c| c.closed) {
+            let poly = flatten(c, 0.001);
+            if poly.len() < 3 {
+                continue;
+            }
+            let mut pts: Vec<[f64; 3]> = Vec::new();
+            for i in 0..=poly.len() {
+                let (a, b) = (poly[i % poly.len()], poly[(i + 1) % poly.len()]);
+                let n = if i == poly.len() { 1 } else { ((dist(a, b) / sample).ceil() as usize).max(1) };
+                for j in 0..n {
+                    let f = j as f64 / n as f64;
+                    let (x, y) = (a.x + (b.x - a.x) * f, a.y + (b.y - a.y) * f);
+                    pts.push([x, y, tip_height(r, t, x, y, 0.0)]);
+                }
+                if i == poly.len() {
+                    break;
+                }
+            }
+            let st = pt(pts[0][0], pts[0][1]);
+            if !first {
+                if let Some(last) = tp.moves.iter().rev().find_map(|mv| mv.x.zip(mv.y)) {
+                    rapid_to(tp, pt(last.0, last.1), Some(m.retract_z));
+                }
+            }
+            rapid_to(tp, st, Some(m.retract_z));
+            cut_to(tp, st, Some(pts[0][2]));
+            add_simplified(&mut tp.moves, &pts, 0.0005);
+            first = false;
+        }
+    }
+    if let Some(last) = tp.moves.iter().rev().find_map(|mv| mv.x.zip(mv.y)) {
+        rapid_to(tp, pt(last.0, last.1), Some(m.retract_z));
     }
 }
 
@@ -587,12 +685,27 @@ pub fn generate_relief(op: &Op, finish_tool: &Tool, rough_tool: Option<&Tool>, r
 /// the finishing pass then only cuts where they left material this bit reaches
 pub fn generate_relief_rest(op: &Op, finish_tool: &Tool, rough_tool: Option<&Tool>, r: &Relief, m: &Material, boundary: Option<&[Contour]>, rest: Option<&[Earlier]>) -> CamResult {
     let mut res = CamResult::default();
-    let clip = Clip::new(boundary.unwrap_or(&[]));
-    let inside_clip = |x: f64, y: f64| clip.inside(x, y);
     if r.nx == 0 {
         res.warnings.push(format!("{}: relief has no model loaded", op.name));
         return res;
     }
+    let picked = boundary.is_some_and(|b| b.iter().any(|c| c.closed));
+    // where to machine (inbox #236): picked boundary vectors, else the model's box, its outline or the whole board,
+    // each widened by the finishing bit's radius so the edges get finished
+    let rad = finish_tool.cut_diameter() / 2.0;
+    let board = Rect { x0: 0.0, y0: 0.0, x1: m.w, y1: m.h };
+    let box_for = |rad: f64| Rect { x0: r.x - rad, y0: r.y - rad, x1: r.x + r.w + rad, y1: r.y + r.h + rad };
+    let model_box = box_for(rad);
+    let area: Vec<Contour> = if picked {
+        boundary.unwrap_or(&[]).iter().filter(|c| c.closed).cloned().collect()
+    } else if op.relief_area == 1 {
+        crate::vecops::offset_contours(&crate::vecops::same_direction(&outline(r)), rad, true)
+    } else {
+        Vec::new()
+    };
+    let span = if op.relief_area == 2 && !picked { board } else { model_box };
+    let clip = Clip::new(&area);
+    let inside_clip = |x: f64, y: f64| clip.inside(x, y);
     if r.depth > m.t + 1e-9 {
         res.warnings.push(format!("{}: relief is deeper than the material", op.name));
     }
@@ -603,7 +716,8 @@ pub fn generate_relief_rest(op: &Op, finish_tool: &Tool, rough_tool: Option<&Too
         let sd = crate::cam::step_down(op.rough_stepdown, rt); // never 0: z -= 0 looped for ever
         let mut z = -sd;
         while z > -r.depth - 1e-9 {
-            raster(r, m, along_x, sample, &inside_clip, rt, op.rough_stepover, &mut rough, op.allowance, z.max(-r.depth), true, None);
+            let span = if op.relief_area == 2 && !picked { board } else { box_for(rt.cut_diameter() / 2.0) };
+            raster(r, m, along_x, sample, &inside_clip, rt, op.rough_stepover, &mut rough, op.allowance, z.max(-r.depth), true, None, span);
             z -= sd;
         }
         if !rough.moves.is_empty() {
@@ -614,7 +728,7 @@ pub fn generate_relief_rest(op: &Op, finish_tool: &Tool, rough_tool: Option<&Too
     match rest.filter(|_| !op.waterline) {
         Some([]) => {
             res.warnings.push(format!("{}: rest machining needs an earlier 3D toolpath on this model; cutting everything", op.name));
-            raster(r, m, along_x, sample, &inside_clip, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, None);
+            raster(r, m, along_x, sample, &inside_clip, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, None, span);
         }
         Some(earlier) => {
             let mask = RestMask::new(r, m, finish_tool, earlier);
@@ -626,12 +740,22 @@ pub fn generate_relief_rest(op: &Op, finish_tool: &Tool, rough_tool: Option<&Too
                 let k = (0..left.len()).min_by(|&a, &b| dist(here, mid(&mask.boxes[left[a]])).total_cmp(&dist(here, mid(&mask.boxes[left[b]])))).unwrap();
                 let id = left.swap_remove(k);
                 let b = mask.boxes[id];
-                raster(r, m, mask.along_x[id], sample, &|x, y| clip.inside(x, y) && mask.at(x, y) == id as u32 + 1, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, Some(b));
+                raster(r, m, mask.along_x[id], sample, &|x, y| clip.inside(x, y) && mask.at(x, y) == id as u32 + 1, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, Some(b), span);
                 here = mid(&b);
             }
         }
         None if op.waterline => crate::waterline::waterline(r, m, finish_tool, op.stepover, op.steep_angle, &inside_clip, &mut fin),
-        None => raster(r, m, along_x, sample, &inside_clip, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, None),
+        None if op.relief_way == 2 => {
+            let region = if area.is_empty() { vec![rect_contour(span.x0.max(0.0), span.y0.max(0.0), span.x1.min(m.w), span.y1.min(m.h))] } else { area.clone() };
+            laps(r, m, &region, sample, finish_tool, op.stepover, &mut fin);
+        }
+        None => {
+            raster(r, m, along_x, sample, &inside_clip, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, None, span);
+            if op.relief_way == 1 {
+                // and across: rows both ways leave no ridges along either axis
+                raster(r, m, !along_x, sample, &inside_clip, finish_tool, op.stepover, &mut fin, 0.0, 0.0, false, None, span);
+            }
+        }
     }
     res.paths.push(fin);
     res
@@ -900,6 +1024,86 @@ mod free_part_tests {
         assert_eq!(span(&oriented(&[t], 0, 0)), (2.0, 0.0, 5.0));
         assert_eq!(span(&oriented(&[t], 2, 0)), (5.0, 0.0, 2.0), "+X up: the 2 long side now stands up");
         assert_eq!(span(&oriented(&[t], 2, 1)), (0.0, 5.0, 2.0), "a quarter turn swaps X and Y");
+    }
+}
+
+#[cfg(test)]
+mod strategy_tests {
+    use super::*;
+    use crate::job::MoveType;
+
+    /// a dome standing in the middle of its box, the base all round it
+    fn dome() -> Relief {
+        let n = 40;
+        let height = (0..n * n).map(|i| { let (x, y) = ((i % n) as f64 / n as f64 - 0.5, (i / n) as f64 / n as f64 - 0.5); (1.0 - (x.hypot(y) / 0.35).powi(2)).max(0.0) as f32 }).collect();
+        Relief { x: 2.0, y: 2.0, w: 4.0, h: 4.0, depth: 0.5, nx: n, ny: n, height, ..Default::default() }
+    }
+    fn run(op: &Op) -> Toolpath {
+        let m = Material { w: 12.0, h: 10.0, t: 0.75, ..Default::default() };
+        let ball = Tool { kind: ToolType::BallNose, diameter: 0.25, feed_xy: 60.0, feed_z: 20.0, ..Default::default() };
+        generate_relief(op, &ball, None, &dome(), &m, None).paths.pop().unwrap()
+    }
+    fn cuts(tp: &Toolpath) -> Vec<(f64, f64, f64)> {
+        let mut at = (0.0, 0.0, 0.0);
+        let mut out = Vec::new();
+        for mv in &tp.moves {
+            at = (mv.x.unwrap_or(at.0), mv.y.unwrap_or(at.1), mv.z.unwrap_or(at.2));
+            if mv.kind != MoveType::Rapid {
+                out.push(at);
+            }
+        }
+        out
+    }
+    fn box_of(p: &[(f64, f64, f64)]) -> (f64, f64, f64, f64) {
+        p.iter().fold((f64::MAX, f64::MAX, f64::MIN, f64::MIN), |b, q| (b.0.min(q.0), b.1.min(q.1), b.2.max(q.0), b.3.max(q.1)))
+    }
+
+    /// Inbox #236 (manual 3D toolpaths, boundary choices): every way and area keeps the bit on or above the surface,
+    /// the outline area stays near the dome, the whole board covers the board, and offset laps go round the dome.
+    #[test]
+    fn rows_both_ways_offset_laps_and_the_three_areas() {
+        let base = Op { name: "3D".into(), stepover: 0.2, ..Default::default() };
+        let r = dome();
+        let ball = Tool { kind: ToolType::BallNose, diameter: 0.25, ..Default::default() };
+        for (way, area) in [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2)] {
+            let op = Op { relief_way: way, relief_area: area, ..base.clone() };
+            let p = cuts(&run(&op));
+            assert!(p.len() > 50, "way {way} area {area} cuts");
+            for &(x, y, z) in p.iter().step_by(7) {
+                assert!(z >= tip_height(&r, &ball, x, y, 0.0) - 0.002, "way {way} area {area}: gouge at {x:.2},{y:.2}");
+            }
+            let b = box_of(&p);
+            match area {
+                // the dome's radius is 0.35 × 4 = 1.4 round (4, 4): + the bit radius
+                1 => assert!(b.0 > 2.4 && b.2 < 5.6, "outline area stays by the dome: {b:?}"),
+                2 => assert!(b.0 < 0.2 && b.2 > 11.8 && b.3 > 9.8, "whole board: {b:?}"),
+                _ => assert!(b.0 >= 1.8 && b.2 <= 6.2, "model box + a bit radius: {b:?}"),
+            }
+        }
+        // rows both ways = rows along X plus rows along Y
+        let one = cuts(&run(&Op { relief_way: 0, ..base.clone() })).len();
+        let both = cuts(&run(&Op { relief_way: 1, ..base.clone() })).len();
+        assert!(both > one * 3 / 2, "{both} vs {one}");
+        // offset laps: the first lap goes all the way round the area's edge
+        let laps = cuts(&run(&Op { relief_way: 2, relief_area: 1, ..base.clone() }));
+        let b = box_of(&laps[..laps.len().min(400)]);
+        assert!(b.2 - b.0 > 2.5 && b.3 - b.1 > 2.5, "first lap circles the dome: {b:?}");
+    }
+
+    #[test]
+    fn a_model_lays_flat_on_its_biggest_face_and_turns_freely() {
+        // a slab 4 × 2 × 0.2 turned 30° about X and 20° about Y: its big faces no longer face up or down
+        let c = |x: f64, y: f64, z: f64| Pt3 { x, y, z };
+        let v = [c(0., 0., 0.), c(4., 0., 0.), c(4., 2., 0.), c(0., 2., 0.), c(0., 0., 0.2), c(4., 0., 0.2), c(4., 2., 0.2), c(0., 2., 0.2)];
+        let f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]];
+        let slab: Vec<Triangle> = f.iter().map(|k| Triangle { a: v[k[0]], b: v[k[1]], c: v[k[2]] }).collect();
+        let tilt = Relief { rot: [30.0, 20.0, 0.0], ..Default::default() };
+        let tilted = posed(&slab, &tilt);
+        let zspan = |t: &[Triangle]| { let z: Vec<f64> = t.iter().flat_map(|q| [q.a.z, q.b.z, q.c.z]).collect(); z.iter().cloned().fold(f64::MIN, f64::max) - z.iter().cloned().fold(f64::MAX, f64::min) };
+        assert!(zspan(&tilted) > 0.8, "tilted it stands tall");
+        let rot = lay_flat_angles(&tilted).unwrap();
+        let flat = posed(&tilted, &Relief { rot, ..Default::default() });
+        assert!((zspan(&flat) - 0.2).abs() < 1e-6, "laid flat it is the slab's thickness again: {rot:?} {}", zspan(&flat));
     }
 }
 

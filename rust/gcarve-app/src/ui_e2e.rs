@@ -730,6 +730,72 @@ fn a_model_is_cut_free_and_turned_from_the_3d_models_dialog() {
     assert!(back.reliefs[0].free && back.reliefs[0].spin == 1, "kept in the project");
 }
 
+/// inbox #236 (the rest of the list): a model is picked by clicking it on the drawing, Properties shows it with its
+/// steps (cut it out with tabs, view in 3D), and the 3D toolpath takes laps following the outline over only where the
+/// model stands; all of it survives a save.
+#[test]
+fn a_model_picked_on_the_drawing_is_cut_out_viewed_in_3d_and_finished_with_laps() {
+    let mut h = harness(false);
+    h.state_mut().test_open("pyramid.stl", include_bytes!("../../../samples/pyramid.stl"));
+    h.run_steps(6);
+    // import opens the 3D Models dialog: close it to reach the drawing
+    let close = nodes(&h).into_iter().find(|n| n.label == "Close" && n.role == accesskit::Role::Button).expect("3D Models is open");
+    assert!(click(&mut h, &close.id));
+    h.run_steps(4);
+    let r = h.state_mut().test_doc().reliefs[0].clone();
+    let at = h.state_mut().test_to_screen(r.x + r.w / 2.0, r.y + r.h / 2.0).expect("the drawing is on screen");
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    h.run_steps(4);
+    let has = |h: &H, label: &str| nodes(h).into_iter().find(|n| n.label == label || n.label.starts_with(label));
+    assert!(h.state_mut().test_relief_pick() > 0 && has(&h, "Settings…").is_some(), "Properties shows the picked model");
+    let b = has(&h, "Cut it out with tabs").expect("its cut-out button");
+    assert!(click(&mut h, &b.id));
+    h.run_steps(4);
+    let doc = h.state_mut().test_doc();
+    let cut = doc.ops.last().expect("a cut-out toolpath");
+    assert!(cut.kind == gcarve_core::document::OpType::Profile && cut.tabs && cut.tab_count == 4 && !cut.shape_ids.is_empty(), "a Profile with tabs round the outline");
+    // the cut-out selects the new outline; the sheet bar's 3D button shows the models in 3D
+    let b = nodes(&h).into_iter().find(|n| n.label == "3D" && n.role == accesskit::Role::Button).expect("the 3D view button");
+    assert!(click(&mut h, &b.id));
+    h.run_steps(6);
+    assert!(h.state_mut().test_design3d(), "Design shows the models in 3D");
+    h.state_mut().test_push("design3d");
+    h.run_steps(4);
+    // the 3D toolpath: laps following the outline, only where the model stands (Esc lets go of the outline first)
+    h.key_press(egui::Key::Escape);
+    h.run_steps(3);
+    h.state_mut().test_push("kind:7");
+    h.run_steps(4);
+    for (combo, choice) in [("Rows", "Laps following the outline"), ("The model's box", "Only where the model stands")] {
+        let c = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::ComboBox && n.value == combo).unwrap_or_else(|| panic!("no {combo:?} drop-down"));
+        if let Some(node) = h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == c.id) {
+            node.scroll_to_me();
+        }
+        h.run_steps(6);
+        let shown: HashSet<String> = nodes(&h).into_iter().map(|n| n.id).collect();
+        assert!(click(&mut h, &c.id));
+        h.run_steps(3);
+        let o = nodes(&h).into_iter().find(|n| !shown.contains(&n.id) && n.label == choice).unwrap_or_else(|| panic!("no {choice:?} choice"));
+        h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == o.id).expect("the choice").click_accesskit();
+        h.run_steps(3);
+    }
+    assert!(h.state_mut().test_op_open(), "the 3D toolpath dialog is open");
+    let ok = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == "OK").expect("OK");
+    assert!(click(&mut h, &ok.id));
+    h.run_steps(10);
+    assert!(!h.state_mut().test_op_open(), "OK closed it: {:?}", nodes(&h).into_iter().filter(|n| n.role == accesskit::Role::Window).map(|n| n.label).collect::<Vec<_>>());
+    let doc = h.state_mut().test_doc();
+    let op = doc.ops.iter().find(|o| o.kind == gcarve_core::document::OpType::Relief).expect("the 3D toolpath");
+    assert_eq!((op.relief_way, op.relief_area), (2, 1));
+    let back = gcarve_core::project::load_project(&gcarve_core::project::save_project(&doc)).expect("loads");
+    let op = back.ops.iter().find(|o| o.kind == gcarve_core::document::OpType::Relief).unwrap();
+    assert_eq!((op.relief_way, op.relief_area), (2, 1), "kept in the project");
+}
+
 /// inbox #236: typing a bit's speed into the Tool Library reworked the toolpaths on every key (12000 = five times on a
 /// 3D model). The edit now goes into the project once typing pauses, and still in one piece.
 #[test]

@@ -58,9 +58,46 @@ impl Canvas {
         }
         for r in &self.doc.reliefs {
             let rect = Rect::from_two_pos(view.to_screen(pt(r.x, r.y + r.h)), view.to_screen(pt(r.x + r.w, r.y)));
+            if r.id == self.relief_pick {
+                painter.rect_stroke(rect, 0.0, Stroke::new(2.0, crate::theme::accent()), egui::StrokeKind::Middle);
+                continue;
+            }
             let c = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
             painter.extend(egui::Shape::dashed_line(&c, Stroke::new(1.0, Color32::from_rgb(0xc9, 0xa9, 0xff)), 4.0, 2.0));
         }
+    }
+
+    /// Closed vectors round where the models stand (all combined) on the layer "3D outline", selected; their ids.
+    /// Empty when nothing stands above the base. One undo step with whatever the caller adds after.
+    pub fn outline_models(&mut self) -> Vec<i32> {
+        let lines = gcarve_core::relief::composite(&self.doc.reliefs.iter().collect::<Vec<_>>()).map(|m| gcarve_core::relief::outline(&m)).unwrap_or_default();
+        if lines.is_empty() {
+            return Vec::new();
+        }
+        let layer = self.doc.layer_named("3D outline");
+        let ids: Vec<i32> = lines.into_iter().map(|c| self.doc.add(c, Some(layer))).collect();
+        self.sel = ids.iter().copied().collect();
+        ids
+    }
+
+    /// "Cut it out with tabs" (inbox #236): outline the models and add a through Profile outside them with tabs that
+    /// stay off corners, a 1/4 in end mill from the library (added when missing).
+    pub fn cut_out_models(&mut self) {
+        use gcarve_core::document::{OpType, Side, ToolType};
+        self.doc.checkpoint();
+        let ids = self.outline_models();
+        if ids.is_empty() {
+            self.status = i18n::t("Nothing stands above the base to cut out").into();
+            return;
+        }
+        let mut op = crate::dialogs::op::new_op(&self.doc, OpType::Profile, &ids);
+        op.tool = crate::dialogs::sign::bit(self, ToolType::EndMill, 0.25, "End Mill (0.25 inch)");
+        op.name = i18n::t("Cut out the 3D part").into();
+        (op.side, op.depth) = (Side::Outside, self.doc.material.t);
+        (op.tabs, op.tab_count, op.tab_corners) = (true, 4, true);
+        self.doc.ops.push(op);
+        self.status = i18n::t("Added a cut-out round the 3D part with 4 tabs: move them by dragging in the Profile dialog").into();
+        self.mutated();
     }
 
     /// Topmost model whose rectangle contains `w`.

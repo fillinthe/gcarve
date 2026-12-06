@@ -122,6 +122,39 @@ fn measure_panel(ui: &mut egui::Ui, canvas: &Canvas) {
     ui.add(egui::Label::new(RichText::new(if done { i18n::t("Click again to start a new measurement · Esc clears it") } else { i18n::t("Click the second point") }).small().color(theme::text_dim())).wrap());
 }
 
+/// A 3D model picked on the drawing (inbox #236): its size and the common steps, without the 3D Models dialog
+fn model_card(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
+    let Some(i) = canvas.doc.reliefs.iter().position(|r| r.id == canvas.relief_pick) else { return };
+    let (uname, u, dec) = shell::unit(&canvas.doc);
+    let r = canvas.doc.reliefs[i].clone();
+    ui.label(RichText::new(i18n::tf("3D model: {name}", &[("name", &r.name)])).family(crate::widgets::bold_family()).color(theme::text_strong()));
+    ui.label(RichText::new(format!("{:.dec$} × {:.dec$} {uname}, {} {:.dec$} {uname}", r.w * u, r.h * u, i18n::t("depth"), r.depth * u)).color(theme::text_dim()));
+    ui.label(RichText::new(format!("X {:.dec$}  Y {:.dec$}", r.x * u, r.y * u)).color(theme::text_dim()));
+    ui.add_space(4.0);
+    let mut free = r.free;
+    if crate::widgets::checkbox(ui, &mut free, i18n::t("Cut the part free")).on_hover_text(i18n::t("Clears the board round the model down to its lowest point, so the bit reaches sides that taper to the bottom")).changed() {
+        canvas.doc.checkpoint();
+        canvas.doc.reliefs[i].free = free;
+        canvas.touch();
+    }
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        if ui.button(i18n::t("Settings…")).on_hover_text(i18n::t("Size, depth, which side faces up, tilt (or double-click the model)")).clicked() {
+            sh.push(format!("relief:{}", r.id));
+        }
+        if ui.button(i18n::t("3D toolpath")).clicked() {
+            sh.push("kind:7");
+        }
+        if ui.button(i18n::t("Cut it out with tabs")).clicked() {
+            canvas.cut_out_models();
+        }
+        if ui.button(i18n::t("View in 3D")).clicked() {
+            sh.push("design3d");
+        }
+    });
+    ui.add(egui::Label::new(RichText::new(i18n::t("Drag the model to move it. Click empty board to let go of it.")).small().color(theme::text_dim())).wrap());
+}
+
 fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     if canvas.tool == crate::canvas::Tool::Measure {
         measure_panel(ui, canvas);
@@ -131,6 +164,10 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
     }
     let sel = canvas.selection_count();
     let (uname, u, dec) = shell::unit(&canvas.doc);
+    if sel == 0 && canvas.doc.reliefs.iter().any(|r| r.id == canvas.relief_pick) {
+        model_card(ui, sh, canvas);
+        return;
+    }
     ui.label(RichText::new(if sel > 0 { format!("{sel} selected") } else { i18n::t("Nothing selected").into() }).family(crate::widgets::bold_family()).color(theme::text_strong()));
     // X Y / W H fields with the unit badge
     let bounds = canvas.selection_size();
@@ -673,7 +710,8 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
     section(ui, i18n::t("NEW TOOLPATH"), theme::mode_toolpaths());
     let kinds: Vec<Tile> = shell::KINDS.iter().take(KIND_TYPES.len()).enumerate().map(|(i, (name, icon, tip))| {
         let relief = i == 7;
-        let on = if relief { !doc.reliefs.is_empty() } else { !doc.shapes.is_empty() }; // nothing selected: the dialog asks for shapes
+        // nothing selected: the dialog asks for shapes; a drawing of only a 3D model can take its outline (inbox #236)
+        let on = if relief { !doc.reliefs.is_empty() } else { !doc.shapes.is_empty() || !doc.reliefs.is_empty() };
         Tile { id: format!("kind:{i}"), icon, text: i18n::t(name), tip: i18n::t(tip).to_string(), tint: kind_color(KIND_TYPES[i]), on, why: if relief { i18n::t("Import a 3D model first") } else { i18n::t("Draw or import shapes first") } }
     }).collect();
     tile_grid(ui, sh, &kinds);

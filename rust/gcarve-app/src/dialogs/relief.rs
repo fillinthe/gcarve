@@ -33,6 +33,10 @@ pub struct ReliefDialog {
 }
 
 impl ReliefDialog {
+    /// opened at the model in list place `cur`
+    pub fn at(cur: usize) -> Self {
+        ReliefDialog { cur, filled: -1, ..Default::default() }
+    }
     fn fill(&mut self, doc: &Document, r: &Relief) {
         self.f = Fields::new(doc);
         self.filled = r.id;
@@ -61,6 +65,9 @@ impl ReliefDialog {
         let mut comp_edit: Option<(u8, f64, f64, u32)> = None;
         let mut swap: Option<usize> = None;
         let mut outline = false;
+        let mut cut_out = false;
+        // free turn in degrees about X, Y, Z (None = unchanged); Some from the fields or "Lay flat"
+        let mut turn: Option<[f64; 3]> = None;
         let doc = &host.canvas.doc;
         if !doc.reliefs.is_empty() {
             self.cur = self.cur.min(doc.reliefs.len() - 1);
@@ -152,6 +159,35 @@ impl ReliefDialog {
                                 }
                             });
                             ui.end_row();
+                            ui.label(i18n::t("Tilt (degrees)")).tip(i18n::t("Turns the model freely: about X, then Y, then Z (on the board)"));
+                            ui.add_enabled_ui(r.tris.is_some(), |ui| {
+                                ui.horizontal(|ui| {
+                                    let mut rot = r.rot;
+                                    let mut changed = false;
+                                    for (k, axis) in ["X ", "Y ", "Z "].iter().enumerate() {
+                                        changed |= ui.add(egui::DragValue::new(&mut rot[k]).range(-180.0..=180.0).speed(0.5).max_decimals(1).prefix(*axis).suffix("°")).changed();
+                                    }
+                                    if changed {
+                                        turn = Some(rot);
+                                    }
+                                });
+                            });
+                            ui.end_row();
+                            ui.label("");
+                            ui.add_enabled_ui(r.tris.is_some(), |ui| {
+                                ui.horizontal(|ui| {
+                                    if ui.button(i18n::t("Lay flat on its biggest face")).on_hover_text(i18n::t("Puts the model's largest flat face down on the board (the side that sat on the bed in your CAD)")).clicked() {
+                                        if let Some(rot) = r.tris.as_ref().and_then(|t| gcarve_core::relief::lay_flat_angles(t)) {
+                                            shape = Some((free, 0, 0));
+                                            turn = Some(rot);
+                                        }
+                                    }
+                                    if r.rot != [0.0; 3] && ui.button(i18n::t("Straighten")).clicked() {
+                                        turn = Some([0.0; 3]);
+                                    }
+                                });
+                            });
+                            ui.end_row();
                         }
                         if let Some(r) = doc.reliefs.get(self.cur) {
                             let (mut comb, mut lo, mut hi, mut sm) = (r.combine, r.clip_lo * 100.0, r.clip_hi * 100.0, r.smooth);
@@ -216,6 +252,9 @@ impl ReliefDialog {
                 if ui.add_enabled(have, egui::Button::new(i18n::t("Outline as vectors"))).tip(i18n::t("Draws closed vectors round where the models stand above their base (all of them combined): to cut them out, or to keep a 3D toolpath inside")).clicked() {
                     outline = true;
                 }
+                if ui.add_enabled(have, egui::Button::new(i18n::t("Cut it out with tabs"))).tip(i18n::t("Outlines the models and adds a Profile toolpath that cuts the part out through the board, with 4 tabs holding it")).clicked() {
+                    cut_out = true;
+                }
             });
             // one row high (a bare right-to-left layout takes all the height left)
             ui.allocate_ui_with_layout(egui::vec2(ui.available_width(), 30.0), egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -254,18 +293,14 @@ impl ReliefDialog {
             host.canvas.touch();
         }
         if outline && have {
-            let doc = &mut host.canvas.doc;
-            let lines = gcarve_core::relief::composite(&doc.reliefs.iter().collect::<Vec<_>>()).map(|m| gcarve_core::relief::outline(&m)).unwrap_or_default();
-            if lines.is_empty() {
-                *host.message = i18n::t("Nothing stands above the base to outline").into();
-            } else {
-                doc.checkpoint();
-                let layer = doc.layer_named("3D outline");
-                let ids: std::collections::BTreeSet<i32> = lines.into_iter().map(|c| doc.add(c, Some(layer))).collect();
-                *host.message = i18n::tf("Drew {n} outlines round the 3D models", &[("n", &ids.len().to_string())]);
-                host.canvas.sel = ids;
-                host.canvas.mutated();
-            }
+            host.canvas.doc.checkpoint();
+            let n = host.canvas.outline_models().len();
+            *host.message = if n == 0 { i18n::t("Nothing stands above the base to outline").into() } else { i18n::tf("Drew {n} outlines round the 3D models", &[("n", &n.to_string())]) };
+            host.canvas.mutated();
+        }
+        if cut_out && have {
+            host.canvas.cut_out_models();
+            *host.message = host.canvas.status.clone();
         }
         if (apply || mirror.is_some()) && have {
             let doc = &mut host.canvas.doc;
@@ -307,15 +342,20 @@ impl ReliefDialog {
             self.fill(doc, &r);
             host.canvas.touch();
         }
+        if let (Some(_), None, true) = (turn, shape, have) {
+            let r = &host.canvas.doc.reliefs[self.cur];
+            shape = Some((r.free, r.up, r.spin));
+        }
         if let (Some((free, up, spin)), true) = (shape, have) {
             let doc = &mut host.canvas.doc;
             doc.checkpoint();
             let r = &mut doc.reliefs[self.cur];
             r.free = free;
-            if (up, spin) != (r.up, r.spin) {
+            let rot = turn.unwrap_or(r.rot);
+            if (up, spin, rot) != (r.up, r.spin, r.rot) {
                 if let Some(base) = r.tris.clone() {
-                    (r.up, r.spin) = (up, spin);
-                    let tris = gcarve_core::relief::oriented(&base, up, spin);
+                    (r.up, r.spin, r.rot) = (up, spin, rot);
+                    let tris = gcarve_core::relief::posed(&base, r);
                     // the new footprint's shape: keep the width, the depth follows the model's own proportions
                     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
                     for q in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
@@ -423,7 +463,7 @@ pub fn rehydrate(doc: &mut Document) {
     for r in &mut doc.reliefs {
         if r.height.is_empty() && r.pic.is_empty() && !r.source.is_empty() {
             if let Ok(tris) = std::fs::read(&r.source).map_err(|e| e.to_string()).and_then(|b| crate::files::model_tris(&r.source, &b)) {
-                rasterize_relief(&gcarve_core::relief::oriented(&tris, r.up, r.spin), r, CELLS);
+                rasterize_relief(&gcarve_core::relief::posed(&tris, r), r, CELLS);
                 r.tris = Some(std::sync::Arc::new(tris));
             }
         }

@@ -282,6 +282,8 @@ pub fn tab_moved(mut order: [usize; 3], from: usize, to: usize) -> [usize; 3] {
 }
 
 pub struct Shell {
+    /// Design shows the 3D models on the board in 3D instead of the drawing (inbox #236; command `design3d`)
+    pub design3d: bool,
     /// the tool rail shows two columns of tools (store "rail-wide")
     pub rail_wide: bool,
     /// the first-time guide (onboarding.rs)
@@ -332,7 +334,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new() -> Self {
-        Shell { rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_was: Default::default(), edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
+        Shell { design3d: false, rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_was: Default::default(), edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
     }
     pub fn push(&mut self, id: impl Into<String>) {
         self.cmds.push(id.into());
@@ -586,6 +588,9 @@ pub fn sheet_tabs(ui: &mut egui::Ui, sh: &mut Shell, doc: &Document, all: bool) 
         if IconButton::new("board").text(i18n::t("All sheets")).size(13.0).padding(3.0).active(all).tip(i18n::t("Show every sheet side by side: click a sheet to work on it, drag vectors onto another sheet to move them there")).show(ui).clicked() {
             sh.push("allsheets");
         }
+        if !doc.reliefs.is_empty() && IconButton::new("relief").text(i18n::t("3D")).size(13.0).padding(3.0).active(sh.design3d).tip(i18n::t("See the 3D models on the board in 3D: drag to turn, scroll to zoom")).show(ui).clicked() {
+            sh.push("design3d");
+        }
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             ui.add_space(10.0);
             if IconButton::new("edit").size(13.0).padding(3.0).tip(&i18n::tf("Board / job setup: {doc}", &[("doc", &(board_summary(doc)))])).show(ui).clicked() {
@@ -802,6 +807,7 @@ pub struct MenuInfo {
     pub start_card: bool,
     pub show_grid: bool,
     pub rulers: bool,
+    pub design3d: bool,
 }
 
 /// One menu row, as both menu bars take it: the window's own (egui) and the macOS one at the top of the screen
@@ -1041,6 +1047,7 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
                 s.item(i18n::t("Remove the Board Photo"), "", true, "boardphoto:remove");
             }
             s.item(if canvas.all_sheets { i18n::t("One Sheet at a Time") } else { i18n::t("All Sheets Side by Side") }, "", true, "allsheets");
+            s.check(i18n::t("3D View of the Models"), "", !canvas.doc.reliefs.is_empty(), m.design3d, "design3d");
             let (line, can) = crate::spacemouse::status();
             s.item(if can || line.is_empty() { i18n::t("Connect a SpaceMouse…") } else { line.split(':').next().unwrap_or(i18n::t("SpaceMouse")) }, "", can, "spacemouse");
             s.check(i18n::t("Show Grid"), "", true, m.show_grid, "grid:toggle");

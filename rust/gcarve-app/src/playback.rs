@@ -8,7 +8,7 @@ use gcarve_core::job::{MoveType, Toolpath};
 use gcarve_core::pipeline::{tool_for_cut, Generated};
 use gcarve_core::sim::{shade_backlit_into, shade_into, sim_stamp, CellRect, HeightField};
 
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
 pub struct Seg {
     pub x0: f64,
     pub y0: f64,

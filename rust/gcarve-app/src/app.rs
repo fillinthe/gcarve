@@ -108,6 +108,11 @@ pub struct App {
     templates: crate::templates::Templates,
     player: Player,
     view3d: View3d,
+    /// Design's 3D view of the models (inbox #236): its own camera, and a carving of only the models (key = what it
+    /// was built from)
+    model_view: View3d,
+    model_player: Player,
+    model_key: u64,
     /// the simulation is about to be rebuilt: this frame shows "Preparing the simulation" first
     sim_wait: bool,
     /// a toolpath folder's Export: only its toolpaths are exported (None = all)
@@ -239,7 +244,7 @@ impl App {
         let mut app = App { mcp: Default::default(), files, mode, canvas: new_canvas(&prefs), left_open: ui_state.tool_rail, right_open: ui_state.side_panel, status: String::new(), message: i18n::t("Open a VCarve project (.crv), an SVG, DXF or PDF, or draw with R / E / P.").into(), name: i18n::t("Untitled").into(), shell: Shell::new(), frame: 0, gen: None, gen_rev: 0, gen_cov: Vec::new(), edit_seen: (0, None), edit_at: 0.0, show_paths: shot || crate::store::load("show-paths").as_deref() != Some("0"), all_paths: std::env::var("GCARVE_ALL_PATHS").map_or(shot || crate::store::load("design-all-paths").as_deref() == Some("1"), |v| v == "1"), lib_ready: false, lib_pushed: 0, shares: Vec::new(), shares_open: false,
             share_project: None, gen_draft: None, export: None, cloud: Cloud::new(), cloud_id: String::new(), account: Default::default(), help: Default::default(), movie: std::env::var("GCARVE_MOVIE").ok().map(|d| (d.into(), 0, std::env::var("GCARVE_MOVIE_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(600), false)), projects: Default::default(), dialogs: Dialogs::default(), select_all_on_load: false, prev_tool: Tool::Select, dev_measure: false,
             prefs_seen: prefs.synced.clone(), prefs_push_at: None, prefs_from_server: false,
-            cam: CamDialogs { prefs, ..Default::default() }, posts: UserPosts::load(), templates: Default::default(), player: Player::default(), view3d: View3d::load(shot), sim_wait: false, export_group: None, all_sheets: !shot && crate::store::load("all-sheets").as_deref() == Some("1") || std::env::var("GCARVE_ALL_SHEETS").is_ok(), opening: Vec::new(), open_wait: false, gen_step: None, gen_job: None, gen_bg_off: false, gen_bg_test: false, puck_tried: shot, puck_filter: Default::default(), puck_trace: Default::default(), view_3d: false, watch_pending: false, show_sim: false, shot, pending_dialog: String::new(), recover: if shot { None } else { crate::recover::load() }, recover_at: None, recover_rev: 0, last_dirty: false, last_open: false,
+            cam: CamDialogs { prefs, ..Default::default() }, posts: UserPosts::load(), templates: Default::default(), player: Player::default(), view3d: View3d::load(shot), model_view: View3d::load(true), model_player: Player::default(), model_key: 0, sim_wait: false, export_group: None, all_sheets: !shot && crate::store::load("all-sheets").as_deref() == Some("1") || std::env::var("GCARVE_ALL_SHEETS").is_ok(), opening: Vec::new(), open_wait: false, gen_step: None, gen_job: None, gen_bg_off: false, gen_bg_test: false, puck_tried: shot, puck_filter: Default::default(), puck_trace: Default::default(), view_3d: false, watch_pending: false, show_sim: false, shot, pending_dialog: String::new(), recover: if shot { None } else { crate::recover::load() }, recover_at: None, recover_rev: 0, last_dirty: false, last_open: false,
             project_path: None,
             #[cfg(not(target_arch = "wasm32"))]
             jobs: crate::jobs::Jobs::load(),
@@ -848,6 +853,43 @@ impl App {
 
     /// SpaceMouse, every frame: the 3D view orbits; the drawing pans with a slide and zooms with a lift / press.
     /// A device allowed earlier is looked for once at start.
+    /// Design's 3D view (inbox #236): the board with the 3D models as they will be carved (combined, cut free or not),
+    /// before any toolpath. Rebuilt when a model or the board changes.
+    fn models_3d(&mut self, ui: &mut egui::Ui) {
+        use std::hash::{Hash, Hasher};
+        let doc = &self.canvas.doc;
+        let m = &doc.material;
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        (m.w.to_bits(), m.h.to_bits(), m.t.to_bits()).hash(&mut h);
+        for r in &doc.reliefs {
+            (r.id, r.x.to_bits(), r.y.to_bits(), r.w.to_bits(), r.h.to_bits(), r.depth.to_bits(), r.nx, r.ny).hash(&mut h);
+            (r.free, r.combine, r.lift.to_bits(), r.mirror, r.height.len()).hash(&mut h);
+            r.height.iter().step_by(61).for_each(|v| v.to_bits().hash(&mut h));
+        }
+        let key = h.finish();
+        if key != self.model_key {
+            self.model_key = key;
+            let mut p = Player::default();
+            if let Some(model) = gcarve_core::relief::composite(&doc.reliefs.iter().collect::<Vec<_>>()) {
+                // the whole board, sampled no finer than the model (≤ 1 M cells)
+                let res = (model.w / model.nx.max(1) as f64).max((m.w * m.h / 1.0e6).sqrt()).max(0.002);
+                let (nx, ny) = ((m.w / res).ceil().max(1.0) as i32, (m.h / res).ceil().max(1.0) as i32);
+                let depth = (0..nx * ny).map(|i| (-model.surface_at(((i % nx) as f64 + 0.5) * res, ((i / nx) as f64 + 0.5) * res)) as f32).collect();
+                p.hf = gcarve_core::sim::HeightField { nx, ny, res, x0: 0.0, y0: 0.0, depth };
+            }
+            p.material = m.clone();
+            // ready() wants one move; a zero-length rapid at the board corner draws nothing
+            p.segs = vec![Default::default()];
+            p.frame = key;
+            self.model_view.show.paths = crate::view3d::ShowPaths::Hidden;
+            self.model_view.show.cutter = false;
+            self.model_view.show.rapids = false;
+            self.model_player = p;
+        }
+        theme::over_canvas(|| self.model_view.ui(ui, &self.model_player, false));
+        self.status = i18n::t("Drag to turn, scroll to zoom").to_string(); // fits the 230 px slot
+    }
+
     fn puck(&mut self, ctx: &egui::Context, in_3d: bool) {
         if !self.puck_tried {
             self.puck_tried = true;
@@ -1078,7 +1120,11 @@ impl App {
                 d.machine_only = true;
                 self.cam.job = Some(d);
             }
-            ("reliefs" | "relief", _) => self.cam.relief = Some(dialogs::relief::ReliefDialog::default()),
+            ("reliefs" | "relief", arg) => {
+                // "relief:<id>" opens it at that model (double-click on the drawing, Properties › Settings…)
+                let cur = arg.parse::<i32>().ok().and_then(|id| self.canvas.doc.reliefs.iter().position(|r| r.id == id)).unwrap_or(0);
+                self.cam.relief = Some(dialogs::relief::ReliefDialog::at(cur));
+            }
             ("importstl", _) => self.files.pick_into(ctx, i18n::t("3D models (.stl .3mf .obj .step)"), crate::files::MODEL_EXTS, "stl"),
             ("importgcode", _) => self.files.pick_into(ctx, "G-code", files::GCODE_EXTS, "gcode"),
             ("shapes", _) => self.cam.shapes = Some(dialogs::shapes::ShapesDialog::new(&self.canvas.doc)),
@@ -1274,6 +1320,12 @@ impl App {
             ("allpaths", _) => {
                 self.all_paths = !self.all_paths;
                 crate::store::save("design-all-paths", if self.all_paths { "1" } else { "0" });
+            }
+            ("design3d", _) => {
+                self.shell.design3d = !self.shell.design3d && !self.canvas.doc.reliefs.is_empty();
+                if self.shell.design3d {
+                    self.mode = Mode::Design;
+                }
             }
             ("allsheets", _) => {
                 self.all_sheets = !self.all_sheets;
@@ -1945,6 +1997,7 @@ impl eframe::App for App {
             start_card: self.cam.prefs.start_card,
             show_grid: self.cam.prefs.synced.grid.show,
             rulers: self.cam.prefs.synced.grid.rulers,
+            design3d: self.shell.design3d,
         };
         #[cfg(all(target_os = "macos", not(test)))]
         let native = {
@@ -2061,7 +2114,9 @@ impl eframe::App for App {
             egui::CentralPanel::default().frame(egui::Frame::new()).show(ui, |ui| {
                 let rect = ui.available_rect_before_wrap();
                 self.shell.canvas_rect = rect;
-                if simulating && self.view_3d {
+                if !simulating && self.shell.design3d && !self.canvas.doc.reliefs.is_empty() {
+                    self.models_3d(ui);
+                } else if simulating && self.view_3d {
                     theme::over_canvas(|| self.view3d.ui(ui, &self.player, self.canvas.show_paths));
                     self.puck(ui.ctx(), true);
                     self.status = i18n::t("Drag to turn, scroll to zoom").to_string(); // fits the 230 px slot
@@ -2135,7 +2190,17 @@ impl eframe::App for App {
             }
         }
         let shell = &mut self.shell;
-        self.canvas.requests.retain(|r| if let Request::Cmd(id) = r { shell.push(*id); false } else { true }); // context-menu commands
+        self.canvas.requests.retain(|r| match r {
+            Request::Cmd(id) => {
+                shell.push(*id); // context-menu commands
+                false
+            }
+            Request::EditRelief(id) => {
+                shell.push(format!("relief:{id}"));
+                false
+            }
+            _ => true,
+        });
         self.dialogs.ui(&ctx, &mut self.canvas); // text / offset / dogbone / array / align / nest (popups.rs)
         if std::mem::take(&mut self.dialogs.text.want_font) {
             self.files.pick_into(&ctx, i18n::t("Fonts (.ttf, .otf, .zip)"), &["ttf", "otf", "zip"], "font");
@@ -3139,6 +3204,16 @@ impl App {
     /// ui_e2e.rs: run a menu command as its menu row does
     pub(crate) fn test_push(&mut self, id: &str) {
         self.shell.push(id.to_string());
+    }
+    /// where a board point is on the screen (the drawing's view)
+    pub(crate) fn test_to_screen(&self, x: f64, y: f64) -> Option<egui::Pos2> {
+        self.canvas.view.as_ref().map(|v| v.to_screen(gcarve_core::geom::pt(x, y)))
+    }
+    pub(crate) fn test_relief_pick(&self) -> i32 {
+        self.canvas.relief_pick
+    }
+    pub(crate) fn test_design3d(&self) -> bool {
+        self.shell.design3d
     }
     pub(crate) fn test_doc(&self) -> gcarve_core::document::Document {
         self.canvas.doc.clone()
