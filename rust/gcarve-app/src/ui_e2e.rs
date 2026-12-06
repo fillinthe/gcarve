@@ -893,3 +893,28 @@ fn a_layer_is_dragged_to_a_new_place_and_right_click_moves_it_back() {
     h.run_steps(3);
     assert_eq!(names(&mut h), want, "one Undo takes the menu move back");
 }
+
+/// Ticket #269: deleting the last toolpath of a folder kept the folder only while it had toolpaths; it stays now.
+#[test]
+fn a_folder_stays_when_its_last_toolpath_is_deleted() {
+    let mut h = harness(true);
+    if h.ctx.content_rect().width() < 760.0 {
+        h.state_mut().test_push("panels");
+        h.run_steps(4);
+    }
+    h.state_mut().test_op_folder(0, "Roughing 269");
+    h.run_steps(3);
+    // the side panel's tab (the one after Layers; the menu bar has a Toolpaths too)
+    let all = nodes(&h);
+    let layers = all.iter().position(|n| n.label == "Layers").expect("the Layers tab");
+    let tab = all[layers..].iter().find(|n| n.label == "Toolpaths").expect("the Toolpaths tab").clone();
+    assert!(click(&mut h, &tab.id));
+    h.run_steps(4);
+    let shown = |h: &H| nodes(h).iter().any(|n| n.label.contains("Roughing 269"));
+    assert!(shown(&h), "the folder is listed");
+    let ops = h.state_mut().test_doc().ops.len();
+    h.state_mut().test_push("opdelete:0");
+    h.run_steps(6);
+    assert_eq!(h.state_mut().test_doc().ops.len(), ops - 1, "the toolpath went");
+    assert!(shown(&h), "its folder is still listed");
+}

@@ -866,6 +866,8 @@ fn toolpaths(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas, gen: Option
                 _ => i18n::t("Cutting nothing yet").into(),
             };
             ui.painter().text(hr.left_center() + egui::vec2(22.0, 0.0), egui::Align2::LEFT_CENTER, format!("{title}  ({})", ops.len()), theme::font(12.0), if here { theme::accent() } else { theme::text() });
+            // painted text: screen readers (and the UI tests) get the heading from here
+            hresp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::CollapsingHeader, ui.is_enabled(), format!("{title} ({})", ops.len())));
             if let (Some(f), Some(i)) = (&folder, hresp.dnd_release_payload::<usize>()) {
                 acts.push(TpAct::Group(*i, f.clone()));
             }

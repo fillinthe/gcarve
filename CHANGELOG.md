@@ -2,6 +2,17 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.51 (2026-12-06)
+
+New
+- Job Setup › Work offset: pick G54 to G59 and every exported file uses that stored zero (the post's G54 becomes it, or it goes in before the first move).
+- Machine list: a generic 3020 engraver (3020Z-D52 and similar, Mach3, 300 x 200 mm). Check your travel and spindle: sellers' figures differ.
+
+Fixes
+- Post-Processors: the Export button next to a post did nothing (the row under it took the click). Buttons inside list rows work again everywhere.
+- Deleting the last toolpath in a folder no longer makes the folder disappear.
+- The Export G-code dialog remembers the Setup sheet and the one .zip boxes. Tile still starts off each time, since it changes the cuts.
+
 ## 0.1.50 (2026-12-06)
 
 New

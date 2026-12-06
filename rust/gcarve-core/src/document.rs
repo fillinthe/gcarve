@@ -237,6 +237,9 @@ pub struct Material {
     /// how far below the board a cut may reach before export calls it a problem (inches; Job Setup "Into the
     /// spoilboard", JSON "spoil" when not the 1/16 in default, Rust only)
     pub spoil: f64,
+    /// the machine's work offset the files use: 54..=59 = G54..G59, 0 = what the post writes (Job Setup "Work
+    /// offset", JSON "fixture" when set, Rust only; ticket #269)
+    pub fixture: u8,
 }
 
 impl Material {
@@ -296,6 +299,7 @@ impl Default for Material {
             price: 0.0,
             rate: 0.0,
             spoil: 0.0625,
+            fixture: 0,
         }
     }
 }

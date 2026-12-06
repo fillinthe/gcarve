@@ -1423,7 +1423,11 @@ impl App {
                 if let Ok(i) = v.parse::<usize>() {
                     if i < self.canvas.doc.ops.len() {
                         self.canvas.doc.checkpoint();
-                        self.canvas.doc.ops.remove(i);
+                        let op = self.canvas.doc.ops.remove(i);
+                        // its folder stays in the list when this was the last toolpath in it (ticket #269)
+                        if !op.op_group.is_empty() && !self.canvas.doc.ops.iter().any(|o| o.op_group == op.op_group) {
+                            self.shell.empty_folders.insert(op.op_group);
+                        }
                         self.shell.op_sel = None;
                         self.canvas.touch();
                     }
@@ -2587,8 +2591,9 @@ impl App {
             names: r.files.iter().map(|f| f.filename.clone()).collect(),
             plan: r.plan,
             issues: r.safety,
-            sheet: true,
-            zip: true,
+            // the boxes keep their last setting (ticket #269); Tile changes the cuts, so it starts off each time
+            sheet: crate::store::load("export-sheet").as_deref() != Some("0"),
+            zip: crate::store::load("export-zip").as_deref() != Some("0"),
             tile: false,
             tile_y: self.canvas.doc.material.h > self.canvas.doc.material.w,
             tile_len: units::text(&self.canvas.doc, 24.0),
@@ -2662,7 +2667,9 @@ impl App {
             });
             #[cfg(target_arch = "wasm32")]
             if d.names.len() + usize::from(d.sheet) > 1 {
-                crate::widgets::checkbox(ui, &mut d.zip, i18n::t("Download everything as one .zip file"));
+                if crate::widgets::checkbox(ui, &mut d.zip, i18n::t("Download everything as one .zip file")).changed() {
+                    crate::store::save("export-zip", if d.zip { "1" } else { "0" });
+                }
             } else {
                 ui.add(egui::Label::new(RichText::new(i18n::t("The file downloads to your browser's Downloads folder.")).size(12.0).color(theme::text_dim())).wrap());
             }
@@ -2678,7 +2685,9 @@ impl App {
                     replan |= crate::widgets::combo_box("tile-axis").selected_text(if d.tile_y { i18n::t("along Y") } else { i18n::t("along X") }).width(84.0).show_ui(ui, |ui| ui.selectable_value(&mut d.tile_y, false, i18n::t("along X")).changed() | ui.selectable_value(&mut d.tile_y, true, i18n::t("along Y")).changed()).inner.unwrap_or(false);
                 }
             });
-            crate::widgets::checkbox(ui, &mut d.sheet, i18n::t("Setup sheet for the operator")).tip(i18n::tf("{name}_setup.html: a printable page per sheet with the bits, depths and zero", &[("name", &self.name)]));
+            if crate::widgets::checkbox(ui, &mut d.sheet, i18n::t("Setup sheet for the operator")).tip(i18n::tf("{name}_setup.html: a printable page per sheet with the bits, depths and zero", &[("name", &self.name)])).changed() {
+                crate::store::save("export-sheet", if d.sheet { "1" } else { "0" });
+            }
             if !d.air && crate::widgets::checkbox(ui, &mut d.ghost, i18n::t("Ghost run of each file too")).tip(i18n::tf("A _GHOST copy of each file: spindle off, bit {material} above the board, to watch the moves first", &[("material", &(units::text(&self.canvas.doc, gcarve_core::cam::air_cut_raise(&self.canvas.doc.material))))])).changed() {
                 crate::store::save("export-ghost", if d.ghost { "1" } else { "0" });
             }
@@ -3133,6 +3142,11 @@ impl App {
     }
     pub(crate) fn test_doc(&self) -> gcarve_core::document::Document {
         self.canvas.doc.clone()
+    }
+    /// ui_e2e.rs: put toolpath i in a folder, as Move to does
+    pub(crate) fn test_op_folder(&mut self, i: usize, folder: &str) {
+        self.canvas.doc.ops[i].op_group = folder.into();
+        self.canvas.touch();
     }
     /// ui_e2e.rs: the files File › Export would write now (every toolpath worked out first, as Export does)
     /// and the toolpath warnings

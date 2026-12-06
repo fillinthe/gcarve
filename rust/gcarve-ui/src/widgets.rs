@@ -262,6 +262,11 @@ pub fn popup_frame() -> egui::Frame {
 /// row's click response (widgets inside keep their own clicks)
 pub fn list_row(ui: &mut Ui, selected: bool, add: impl FnOnce(&mut Ui)) -> Response {
     let bg = ui.painter().add(egui::Shape::Noop);
+    // the row's click area goes in BEFORE the buttons inside it, so they sit on top and keep their clicks (it went
+    // in after them and swallowed them: a post's Export button did nothing, ticket #269). Its size is last frame's.
+    // ponytail: one frame late while the list scrolls; ask egui for an interaction layer below if that ever matters
+    let id = ui.next_auto_id().with("row");
+    let early = ui.data(|d| d.get_temp::<egui::Rect>(id)).map(|rect| ui.interact(rect, id, Sense::click()));
     let inner = ui.scope(|ui| {
         if selected {
             ui.visuals_mut().override_text_color = Some(Color32::WHITE);
@@ -272,7 +277,14 @@ pub fn list_row(ui: &mut Ui, selected: bool, add: impl FnOnce(&mut Ui)) -> Respo
         })
     });
     let rect = inner.inner.response.rect;
-    let r = ui.interact(rect, inner.response.id.with("row"), Sense::click());
+    ui.data_mut(|d| d.insert_temp(id, rect));
+    let r = match early {
+        Some(r) if r.rect == rect => r,
+        _ => {
+            ui.ctx().request_repaint();
+            ui.interact(rect, id.with("first"), Sense::click())
+        }
+    };
     let fill = if selected { accent() } else if r.hovered() { raised_hover() } else { Color32::TRANSPARENT };
     ui.painter().set(bg, egui::epaint::RectShape::filled(rect, 5.0, fill));
     r
@@ -841,4 +853,41 @@ pub fn thousands(n: usize) -> String {
         out.push(c);
     }
     out
+}
+
+#[cfg(test)]
+mod list_row_tests {
+    use eframe::egui;
+    /// A button inside a list row gets its own click; the row only gets clicks beside it (ticket #269: a post's
+    /// Export button did nothing because the row on top of it took the click).
+    #[test]
+    fn a_button_inside_a_row_keeps_its_click() {
+        let ctx = egui::Context::default();
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(400.0, 200.0));
+        let seen = std::cell::Cell::new((egui::Rect::NOTHING, egui::Rect::NOTHING));
+        let frame = |events: Vec<egui::Event>| {
+            let (mut row, mut btn) = (false, false);
+            let mut out = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), events, ..Default::default() }, |ui| {
+                let r = super::list_row(ui, false, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label("A post");
+                        let b = ui.button("Export");
+                        btn |= b.clicked();
+                        seen.set((seen.get().0, b.rect));
+                    });
+                });
+                row |= r.clicked();
+                seen.set((r.rect, seen.get().1));
+            });
+            out.textures_delta.clear();
+            (row, btn)
+        };
+        let click = |p| vec![egui::Event::PointerMoved(p), egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() }, egui::Event::PointerButton { pos: p, button: egui::PointerButton::Primary, pressed: false, modifiers: Default::default() }];
+        frame(vec![]);
+        frame(vec![]);
+        let (row_rect, btn_rect) = seen.get();
+        assert_eq!(frame(click(btn_rect.center())), (false, true), "the button gets the click");
+        frame(vec![]);
+        assert_eq!(frame(click(egui::pos2(row_rect.right() - 4.0, row_rect.center().y))), (true, false), "the row gets a click beside it");
+    }
 }

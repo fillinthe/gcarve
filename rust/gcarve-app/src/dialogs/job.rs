@@ -36,6 +36,8 @@ pub struct JobDialog {
     /// park at a home position at the end of each file (fields homeX / homeY)
     home_on: bool,
     merge: bool,
+    /// work offset 54..=59, 0 = as the post writes it (Material::fixture)
+    fixture: u8,
     /// rotary job (field rotDia = the blank's diameter)
     rotary_on: bool,
     rotary_y: bool,
@@ -193,7 +195,7 @@ impl JobDialog {
         f.set("rotDia", m.rotary.unwrap_or(3.0));
         f.set("chuck", m.chuck);
         f.set("tail", m.tail);
-        JobDialog { home_on: m.home.is_some(), merge: m.merge, rotary_on: m.rotary.is_some(), rotary_y: m.rotary_y, price: money(m.price), rate: money(m.rate), kind: m.kind.clone(), f, origin: m.origin, z_bottom: m.z_bottom, auto_feeds: m.auto_feeds, machine: m.machine.clone(), post: None, browser: Default::default(), machine_only: false, mine: crate::library::machines(), editing: None, share: Default::default() }
+        JobDialog { home_on: m.home.is_some(), merge: m.merge, fixture: m.fixture, rotary_on: m.rotary.is_some(), rotary_y: m.rotary_y, price: money(m.price), rate: money(m.rate), kind: m.kind.clone(), f, origin: m.origin, z_bottom: m.z_bottom, auto_feeds: m.auto_feeds, machine: m.machine.clone(), post: None, browser: Default::default(), machine_only: false, mine: crate::library::machines(), editing: None, share: Default::default() }
     }
 
     fn apply(&self, m: &mut Material, doc: &Document) {
@@ -208,6 +210,7 @@ impl JobDialog {
         m.spoil = self.f.get_or("spoil", doc, m.spoil).max(0.0);
         m.bind = self.f.bindings(&["w", "h", "t", "safeZ", "retractZ"]);
         m.merge = self.merge;
+        m.fixture = self.fixture;
         m.rotary = self.rotary_on.then(|| self.f.get_or("rotDia", doc, 3.0).max(0.05));
         m.rotary_y = self.rotary_on && self.rotary_y;
         m.chuck = if self.rotary_on { self.f.get_or("chuck", doc, 0.0).max(0.0) } else { 0.0 };
@@ -383,6 +386,14 @@ impl JobDialog {
                     });
                     ui.end_row();
                 }
+                ui.label(i18n::t("Work offset")).on_hover_text(i18n::t("Which of the machine's stored zeros (fixture offsets G54 to G59) the files use: set the zero for each fixture on the machine, then pick it here. As the post writes it = usually G54, or none."));
+                let label = |f: u8| if f == 0 { i18n::t("As the post writes it").to_string() } else { format!("G{f}") };
+                crate::widgets::combo_box("job-fixture").selected_text(label(self.fixture)).width(170.0).show_ui(ui, |ui| {
+                    for f in [0u8, 54, 55, 56, 57, 58, 59] {
+                        ui.selectable_value(&mut self.fixture, f, label(f));
+                    }
+                });
+                ui.end_row();
                 ui.label(i18n::t("Cut order")).on_hover_text(i18n::t("Merged toolpaths: per bit, every toolpath in one shortest tour instead of toolpath by toolpath; anything cut right through the board still comes last"));
                 crate::widgets::checkbox(ui, &mut self.merge, i18n::t("Merge toolpaths that share a bit (shortest travel, cut-outs last)"));
                 ui.end_row();

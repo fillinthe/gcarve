@@ -93,6 +93,7 @@ pub fn fixture_jobs() -> Vec<Job> {
         plasma: None,
         kerf: 0.0,
         torch_off: false,
+        fixture: 0,
     };
     vec![a, b]
 }

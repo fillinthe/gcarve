@@ -633,8 +633,64 @@ pub fn post_jobs(jobs: &[Job], def: &PostDef) -> Vec<PostOutput> {
         if let Some(j) = jobs.first().filter(|j| j.a_axis) {
             o.text = o.text.split_inclusive('\n').map(|l| y_to_a(l, j.a_along_y)).collect();
         }
+        if let Some(f) = jobs.first().map(|j| j.fixture).filter(|f| (54..=59).contains(f)) {
+            o.text = with_fixture(&o.text, f);
+        }
     }
     outs
+}
+
+/// The file in work offset G`f` (54..=59): every G54..G59 word the post writes becomes it; a post that writes
+/// none gets a line of its own before the first move.
+fn with_fixture(text: &str, f: u8) -> String {
+    let want = format!("G{f}");
+    let words = ["G54", "G55", "G56", "G57", "G58", "G59"];
+    let mut found = false;
+    let mut out: String = text
+        .split_inclusive('\n')
+        .map(|l| {
+            if !has_word(l, &words, true, true) {
+                return l.to_string();
+            }
+            found = true;
+            // replace whole words only, outside comments
+            let b = l.as_bytes();
+            let mut s: Vec<u8> = Vec::with_capacity(l.len());
+            let (mut i, mut comment) = (0, false);
+            while i < b.len() {
+                match b[i] {
+                    b'(' | b'[' | b';' => comment = true,
+                    b')' | b']' => comment = false,
+                    _ => {}
+                }
+                let start = i == 0 || !b[i - 1].is_ascii_alphanumeric();
+                if !comment && start && i + 3 <= b.len() && words.iter().any(|w| b[i..i + 3].eq_ignore_ascii_case(w.as_bytes())) && b.get(i + 3).is_none_or(|c| !c.is_ascii_alphanumeric() && *c != b'.') {
+                    s.extend_from_slice(want.as_bytes());
+                    i += 3;
+                    continue;
+                }
+                s.push(b[i]);
+                i += 1;
+            }
+            String::from_utf8_lossy(&s).into_owned()
+        })
+        .collect();
+    if !found {
+        // before the first line that moves (G0 / G1 / G2 / G3 or a bare axis word), else at the top
+        let moves = |l: &str| has_word(l, &["G0", "G00", "G1", "G01", "G2", "G02", "G3", "G03"], true, true) || l.trim_start().starts_with(['X', 'Y', 'Z', 'x', 'y', 'z']);
+        let mut at = 0;
+        for l in out.split_inclusive('\n') {
+            if moves(l) {
+                break;
+            }
+            at += l.len();
+        }
+        if at >= out.len() {
+            at = 0;
+        }
+        out.insert_str(at, &format!("{want}\n"));
+    }
+    out
 }
 
 /// "G1 X1.5 Y90.0 Z-0.1" -> "G1 X1.5 A90.0 Z-0.1": a Y axis word (Y then a number, not inside a word or comment
@@ -1717,6 +1773,33 @@ mod tests {
             assert_eq!(lines.iter().filter(|l| **l == "M30").count(), 1, "{text}");
             assert_eq!(lines.last(), Some(&"M30"));
         }
+    }
+
+    /// Job Setup "Work offset" (ticket #269): a post's G54 becomes the chosen offset; a post that writes none gets
+    /// the offset on its own line before the first move; comments keep their text; the project keeps the choice.
+    #[test]
+    fn the_work_offset_replaces_the_posts_g54_or_comes_before_the_first_move() {
+        let tp = crate::job::Toolpath { name: "Cut".into(), feed_xy: 100.0, feed_z: 30.0, moves: vec![Move::rapid(Some(1.0), Some(0.0), Some(0.5)), Move::linear(None, None, Some(-0.1)), Move::rapid(None, None, Some(0.5))], ..Default::default() };
+        let job = |f| Job { filename: "k".into(), tool: "Bit".into(), toolpaths: vec![tp.clone()], fixture: f, ..Default::default() };
+        let mach = find_post("laguna-m-mm").unwrap();
+        let plain = post_jobs(&[job(0)], mach)[0].text.clone();
+        let g56 = post_jobs(&[job(56)], mach)[0].text.clone();
+        assert!(plain.contains("G54") && !g56.contains("G54") && g56.contains("G56"), "{g56}");
+        let first_move = |t: &str| t.lines().position(|l| l.starts_with("G0") || l.starts_with("G1")).unwrap();
+        // a post with no G54 at all
+        let grbl = find_post("mach3-mm").unwrap();
+        assert!(!["G54", "G55", "G56", "G57", "G58", "G59"].iter().any(|w| post_jobs(&[job(0)], grbl)[0].text.contains(w)));
+        let t = post_jobs(&[job(57)], grbl)[0].text.clone();
+        let at = t.lines().position(|l| l == "G57").unwrap_or_else(|| panic!("{t}"));
+        assert!(at < first_move(&t), "{t}");
+        // words only, outside comments
+        assert_eq!(with_fixture("(G54 here)\nG90 G54 G17\nG540\n", 55), "(G54 here)\nG90 G55 G17\nG540\n");
+        // saved with the project
+        let mut d = crate::document::Document::default();
+        d.material.fixture = 58;
+        d.sync_sheet();
+        let back = crate::project::load_project(&crate::project::save_project(&d)).unwrap();
+        assert_eq!(back.material.fixture, 58);
     }
 
     /// Vectric's own posts have no "end" lines (800 of the 824 it ships): every block went into the header, so an

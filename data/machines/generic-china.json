@@ -1,0 +1,85 @@
+{
+ "maker": "Generic (China)",
+ "website": "",
+ "machines": [
+  {
+   "id": "generic-3020z-d52",
+   "maker": "Generic (China)",
+   "model": "3020Z-D52 engraver",
+   "variant": "300x200",
+   "years": null,
+   "class": "desktop",
+   "work_area_in": {
+    "x": 11.81,
+    "y": 7.87,
+    "z": 1.97
+   },
+   "work_area_mm": {
+    "x": 300,
+    "y": 200,
+    "z": 50
+   },
+   "gantry_clearance_in": null,
+   "spindles": [
+    {
+     "type": "spindle",
+     "name": "52 mm DC spindle, about 300 W (ER11)",
+     "power_kw": 0.3,
+     "power_hp": null,
+     "rpm_min": null,
+     "rpm_max": 12000,
+     "collet": "ER11",
+     "cooling": "air",
+     "vfd": false,
+     "default": true
+    }
+   ],
+   "max_feed_ipm": null,
+   "max_feed_mm_min": null,
+   "rapid_ipm": null,
+   "rapid_mm_min": null,
+   "accel": null,
+   "drive": {
+    "xy": "ballscrew",
+    "z": "ballscrew"
+   },
+   "motors": "stepper",
+   "controllers": [
+    {
+     "name": "Mach3 through the parallel port (blue control box)",
+     "gcarve_post": "mach3-mm",
+     "default": true
+    }
+   ],
+   "tool_change": {
+    "kind": "manual",
+    "slots": null,
+    "notes": null
+   },
+   "tool_setter": {
+    "available": false,
+    "type": null
+   },
+   "z_zero": [
+    "top of material"
+   ],
+   "table": {
+    "hold_down": [
+     "T-slots",
+     "clamps"
+    ],
+    "max_material_thickness_in": null
+   },
+   "sources": [
+    "https://manuals.online/cnc/industrial-equipment/3020z-dq/user-manual/136h6",
+    "https://www.vevor.com/wood-engraving-machine-c_11142/cnc-3020-router-engraver-milling-machine-4-axis-woodworking-chrome-cutter-usb-p_010392295481"
+   ],
+   "estimated": {
+    "work_area_mm": "typical 3020 sellers' figure; Z varies 40-50 mm by seller",
+    "spindles": "52 mm DC spindle as the D52 name suggests; power and top speed vary by seller",
+    "drive": "ballscrews on the Z versions per sellers; check yours"
+   },
+   "notes": "Unbranded Chinese 3020 engraver sold by many sellers under names like 3020Z-D52, 3020Z-DQ, 3020T. Usually a Mach3 parallel-port control box, metric. Measure your travel and check the spindle label: sellers' figures differ."
+  }
+ ]
+}

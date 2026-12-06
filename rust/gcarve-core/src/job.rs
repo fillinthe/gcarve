@@ -82,6 +82,8 @@ pub struct Job {
     pub kerf: f64,
     /// plasma air-cut / ghost run: the file traces the cuts with the torch never switched on
     pub torch_off: bool,
+    /// work offset 54..=59 (Material::fixture), 0 = as the post writes it
+    pub fixture: u8,
 }
 
 impl Default for Job {
@@ -104,6 +106,7 @@ impl Default for Job {
             plasma: None,
             kerf: 0.0,
             torch_off: false,
+            fixture: 0,
         }
     }
 }
