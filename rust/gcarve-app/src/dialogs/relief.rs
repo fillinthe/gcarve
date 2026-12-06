@@ -53,6 +53,8 @@ impl ReliefDialog {
         let mut import = false;
         let mut apply = false;
         let mut mirror: Option<bool> = None;
+        // inbox #236: (cut the part free, side facing up, quarter turns)
+        let mut shape: Option<(bool, u8, u8)> = None;
         let mut picture = false;
         let mut pic_edit: Option<(bool, u32, bool)> = None;
         // component settings: (combine, slice low %, slice high %, smoothing)
@@ -124,6 +126,33 @@ impl ReliefDialog {
                             mirror = Some(m);
                         }
                         ui.end_row();
+                        if let Some(r) = doc.reliefs.get(self.cur).filter(|r| r.pic.is_empty()) {
+                            let (mut free, mut up, spin) = (r.free, r.up, r.spin);
+                            ui.label("");
+                            if crate::widgets::checkbox(ui, &mut free, i18n::t("Cut the part free"))
+                                .on_hover_text(i18n::t("Clears the board round the model down to its lowest point, so the bit reaches sides that taper to the bottom. Then cut it out: Outline as vectors, and a Profile with tabs."))
+                                .changed()
+                            {
+                                shape = Some((free, up, spin));
+                            }
+                            ui.end_row();
+                            ui.label(i18n::t("Side facing up"));
+                            ui.horizontal(|ui| {
+                                let sides = [(0u8, i18n::t("Top (as drawn)")), (1, i18n::t("Bottom")), (2, i18n::t("Right side")), (3, i18n::t("Left side")), (4, i18n::t("Back")), (5, i18n::t("Front"))];
+                                ui.add_enabled_ui(r.tris.is_some(), |ui| {
+                                    if super::combo(ui, "relief-up", &mut up, &sides, 130.0) {
+                                        shape = Some((free, up, spin));
+                                    }
+                                    if ui.button(i18n::t("Turn 90°")).on_hover_text(i18n::t("Turns the model a quarter turn on the board")).clicked() {
+                                        shape = Some((free, up, (spin + 1) % 4));
+                                    }
+                                });
+                                if r.tris.is_none() {
+                                    ui.label(egui::RichText::new(i18n::t("import the model again to turn it")).small().color(crate::theme::text_dim()));
+                                }
+                            });
+                            ui.end_row();
+                        }
                         if let Some(r) = doc.reliefs.get(self.cur) {
                             let (mut comb, mut lo, mut hi, mut sm) = (r.combine, r.clip_lo * 100.0, r.clip_hi * 100.0, r.smooth);
                             let mut changed = false;
@@ -278,6 +307,30 @@ impl ReliefDialog {
             self.fill(doc, &r);
             host.canvas.touch();
         }
+        if let (Some((free, up, spin)), true) = (shape, have) {
+            let doc = &mut host.canvas.doc;
+            doc.checkpoint();
+            let r = &mut doc.reliefs[self.cur];
+            r.free = free;
+            if (up, spin) != (r.up, r.spin) {
+                if let Some(base) = r.tris.clone() {
+                    (r.up, r.spin) = (up, spin);
+                    let tris = gcarve_core::relief::oriented(&base, up, spin);
+                    // the new footprint's shape: keep the width, the depth follows the model's own proportions
+                    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                    for q in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
+                        (x0, y0, x1, y1) = (x0.min(q.x), y0.min(q.y), x1.max(q.x), y1.max(q.y));
+                    }
+                    if x1 - x0 > 1e-9 && y1 - y0 > 1e-9 {
+                        r.h = r.w * (y1 - y0) / (x1 - x0);
+                    }
+                    rasterize_relief(&tris, r, CELLS);
+                }
+            }
+            let r = r.clone();
+            self.fill(doc, &r);
+            host.canvas.touch();
+        }
         if remove && have {
             let doc = &mut host.canvas.doc;
             doc.checkpoint();
@@ -326,10 +379,12 @@ pub fn import_file(name: &str, bytes: &[u8], host: &mut Host) {
     r.y = (doc.material.h - r.h) / 2.0;
     r.depth = 0.25f64.min(doc.material.t * 0.5);
     rasterize_relief(&tris, &mut r, CELLS);
+    let n = tris.len();
+    r.tris = Some(std::sync::Arc::new(tris)); // kept for this session: the model can be turned
     doc.checkpoint();
     doc.reliefs.push(r);
     host.canvas.touch();
-    *host.message = i18n::tf("Imported 3D model {stem} ({tris} triangles). Place it in the 3D Models dialog, then add a 3D Model toolpath.", &[("stem", &stem), ("tris", &(tris.len()))]);
+    *host.message = i18n::tf("Imported 3D model {stem} ({tris} triangles). Place it in the 3D Models dialog, then add a 3D Model toolpath.", &[("stem", &stem), ("tris", &n)]);
 }
 
 /// A picture becomes a relief (light = high, or dark = high for a lithophane): sized like an imported model, half the
@@ -368,7 +423,8 @@ pub fn rehydrate(doc: &mut Document) {
     for r in &mut doc.reliefs {
         if r.height.is_empty() && r.pic.is_empty() && !r.source.is_empty() {
             if let Ok(tris) = std::fs::read(&r.source).map_err(|e| e.to_string()).and_then(|b| crate::files::model_tris(&r.source, &b)) {
-                rasterize_relief(&tris, r, CELLS);
+                rasterize_relief(&gcarve_core::relief::oriented(&tris, r.up, r.spin), r, CELLS);
+                r.tris = Some(std::sync::Arc::new(tris));
             }
         }
     }

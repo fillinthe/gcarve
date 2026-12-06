@@ -139,14 +139,39 @@ pub fn load_obj(data: &[u8]) -> Result<Vec<Triangle>, String> {
 // One Relief type for the document, project files and carving: document.rs.
 pub use crate::document::Relief;
 
+/// The model turned so side `up` (0 +Z, 1 -Z, 2 +X, 3 -X, 4 +Y, 5 -Y) faces up, then `spin` quarter turns about Z.
+pub fn oriented(tris: &[Triangle], up: u8, spin: u8) -> Vec<Triangle> {
+    let turn = |p: Pt3| {
+        let (x, y, z) = (p.x, p.y, p.z);
+        let (x, y, z) = match up {
+            1 => (x, -y, -z),
+            2 => (-z, y, x),
+            3 => (z, y, -x),
+            4 => (x, -z, y),
+            5 => (x, z, -y),
+            _ => (x, y, z),
+        };
+        let (mut x, mut y) = (x, y);
+        for _ in 0..spin % 4 {
+            (x, y) = (-y, x);
+        }
+        Pt3 { x, y, z }
+    };
+    tris.iter().map(|t| Triangle { a: turn(t.a), b: turn(t.b), c: turn(t.c) }).collect()
+}
+
 impl Relief {
+    /// the board level round the model: the top (a relief carved in), or the model's lowest point (a part cut free)
+    pub fn outside(&self) -> f64 {
+        if self.free { -self.depth } else { 0.0 }
+    }
     pub fn at(&self, ix: i32, iy: i32) -> f32 {
         self.height[iy as usize * self.nx as usize + ix as usize]
     }
     /// surface z (<= 0) at a board point; outside the relief: 0 (uncut surface)
     pub fn surface_at(&self, px: f64, py: f64) -> f64 {
         if self.nx == 0 || px < self.x || py < self.y || px > self.x + self.w || py > self.y + self.h {
-            return 0.0;
+            return self.outside();
         }
         let ix = (((px - self.x) / self.w * self.nx as f64) as i32).clamp(0, self.nx - 1);
         let iy = (((py - self.y) / self.h * self.ny as f64) as i32).clamp(0, self.ny - 1);
@@ -239,7 +264,7 @@ pub fn tip_height(r: &Relief, t: &Tool, x: f64, y: f64, allowance: f64) -> f64 {
             if d > rad {
                 continue;
             }
-            let mut s = if ix < 0 || iy < 0 || ix >= r.nx || iy >= r.ny { 0.0 } else { -r.depth * (1.0 - r.at(ix, iy) as f64) };
+            let mut s = if ix < 0 || iy < 0 || ix >= r.nx || iy >= r.ny { r.outside() } else { -r.depth * (1.0 - r.at(ix, iy) as f64) };
             s += allowance;
             // cutter height above its tip at distance d
             let drop = if ball {
@@ -779,6 +804,7 @@ pub fn composite(parts: &[&Relief]) -> Option<Relief> {
         nx,
         ny,
         height: c.iter().map(|&v| ((v - lo) / (top - lo)) as f32).collect(),
+        free: parts.iter().any(|r| r.free),
         ..Default::default()
     })
 }
@@ -842,6 +868,39 @@ mod obj_tests {
         assert_eq!(load_stl(b"SOLID x\nFACET NORMAL 0 0 1\nVERTEX 0 0 0\nVERTEX 1 0 0\nVERTEX 0 1 0\n").unwrap().len(), 1);
     }
 
+}
+
+#[cfg(test)]
+mod free_part_tests {
+    use super::*;
+
+    /// Inbox #236: a part whose sides taper down to its lowest point right at the edge of its box. As a relief the board
+    /// round the box stays at the top and holds a ball nose up there; cut free, the bit reaches the bottom of the taper.
+    #[test]
+    fn a_part_cut_free_lets_the_bit_reach_edges_that_taper_to_the_bottom() {
+        // a ridge: high in the middle, down to the base at both long edges of the box
+        let (nx, ny) = (40, 20);
+        let height: Vec<f32> = (0..nx * ny).map(|i| { let iy = i / nx; 1.0 - ((iy as f32 + 0.5) / ny as f32 - 0.5).abs() * 2.0 }).collect();
+        let mut r = Relief { x: 1.0, y: 1.0, w: 4.0, h: 2.0, depth: 0.5, nx, ny, height, ..Default::default() };
+        let ball = Tool { kind: ToolType::BallNose, diameter: 0.25, ..Default::default() };
+        let edge = (3.0, 1.0 + 0.01); // on the taper, right at the box edge: the surface is at the base there
+        assert!(r.surface_at(edge.0, edge.1) < -0.45);
+        let held = tip_height(&r, &ball, edge.0, edge.1, 0.0);
+        assert!(held > -0.2, "as a relief, the board outside holds the bit up ({held:.3})");
+        r.free = true;
+        let reached = tip_height(&r, &ball, edge.0, edge.1, 0.0);
+        assert!(reached < -0.4, "cut free, the bit goes down the taper ({reached:.3})");
+        assert_eq!(r.surface_at(0.5, 0.5), -0.5, "and the board round it is cleared to the model's lowest point");
+    }
+
+    #[test]
+    fn a_model_turns_so_the_chosen_side_faces_up() {
+        let t = Triangle { a: Pt3 { x: 0.0, y: 0.0, z: 0.0 }, b: Pt3 { x: 2.0, y: 0.0, z: 0.0 }, c: Pt3 { x: 0.0, y: 0.0, z: 5.0 } };
+        let span = |v: &[Triangle]| { let ps: Vec<Pt3> = v.iter().flat_map(|t| [t.a, t.b, t.c]).collect(); let f = |g: fn(&Pt3) -> f64| ps.iter().map(g).fold(f64::MIN, f64::max) - ps.iter().map(g).fold(f64::MAX, f64::min); (f(|p| p.x), f(|p| p.y), f(|p| p.z)) };
+        assert_eq!(span(&oriented(&[t], 0, 0)), (2.0, 0.0, 5.0));
+        assert_eq!(span(&oriented(&[t], 2, 0)), (5.0, 0.0, 2.0), "+X up: the 2 long side now stands up");
+        assert_eq!(span(&oriented(&[t], 2, 1)), (0.0, 5.0, 2.0), "a quarter turn swaps X and Y");
+    }
 }
 
 #[cfg(test)]

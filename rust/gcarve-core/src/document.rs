@@ -632,6 +632,16 @@ pub struct Relief {
     pub clip_hi: f64,
     /// smoothing radius in its own height-map cells (0 = none)
     pub smooth: u32,
+    /// a free-standing part (Rust only, JSON "free" when set; inbox #236): the board around the model is cut down to
+    /// its lowest point, so the bit can reach edges that taper to the bottom. Off = a relief carved into the board, the
+    /// board round its box stays at the top
+    pub free: bool,
+    /// which side of the model faces up (0 +Z as in the file, 1 -Z, 2 +X, 3 -X, 4 +Y, 5 -Y) and quarter turns about the
+    /// new up (Rust only, JSON "up" / "spin" when set); needs the model's triangles (`tris`) to take effect
+    pub up: u8,
+    pub spin: u8,
+    /// the model's triangles as read from its file, kept for this session so it can be turned (not saved)
+    pub tris: Option<std::sync::Arc<Vec<crate::relief::Triangle>>>,
 }
 
 impl Default for Relief {
@@ -660,6 +670,10 @@ impl Default for Relief {
             clip_lo: 0.0,
             clip_hi: 1.0,
             smooth: 0,
+            free: false,
+            up: 0,
+            spin: 0,
+            tris: None,
         }
     }
 }

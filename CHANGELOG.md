@@ -2,6 +2,16 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.50 (2026-12-06)
+
+New
+- 3D Models › "Cut the part free": the board round a 3D model is cleared down to the model's lowest point, so the bit reaches sides that taper all the way to the bottom. Cut it out with Outline as vectors and a Profile with tabs.
+- 3D Models › "Side facing up" and Turn 90°: choose which side of a model faces up and turn it on the board (models imported in this session).
+
+Fixes
+- Editing a bit in the Tool Library no longer reworks the toolpaths on every key: the change goes in once typing pauses.
+- STEP models are imported with finer facets.
+
 ## 0.1.49 (2026-12-05)
 
 Fixes (safety)

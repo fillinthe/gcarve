@@ -11,6 +11,9 @@ use gcarve_core::document::{Document, FeedPreset, Tool, ToolType};
 use gcarve_core::feeds::{FeedAssessment, FeedSuggestion};
 use gcarve_core::pipeline;
 
+/// seconds without a change before an edited bit goes into the project (and its toolpaths are worked out again)
+const TYPING_PAUSE: f64 = 0.6;
+
 pub struct ToolsDialog {
     pub cur: usize,
     name: String,
@@ -34,11 +37,14 @@ pub struct ToolsDialog {
     editing: bool,
     /// time of the last edit not yet written to the library file
     dirty_since: Option<f64>,
+    /// when the form first differed from the project: an edit goes in once typing pauses (inbox #236, typing 12000
+    /// RPM reworked a 3D toolpath five times)
+    typed_since: Option<(f64, String)>,
 }
 
 impl ToolsDialog {
     pub fn new(doc: &Document, cur: usize) -> Self {
-        let mut d = ToolsDialog { cur: 0, name: String::new(), group: String::new(), kind: ToolType::EndMill, flutes: "2".into(), rpm: String::new(), slot: String::new(), f: Fields::new(doc), p_material: doc.material.kind.clone(), p_rpm: String::new(), browser: Default::default(), share_one: Default::default(), share_all: Default::default(), query: String::new(), loaded_key: String::new(), editing: false, dirty_since: None };
+        let mut d = ToolsDialog { cur: 0, name: String::new(), group: String::new(), kind: ToolType::EndMill, flutes: "2".into(), rpm: String::new(), slot: String::new(), f: Fields::new(doc), p_material: doc.material.kind.clone(), p_rpm: String::new(), browser: Default::default(), share_one: Default::default(), share_all: Default::default(), query: String::new(), loaded_key: String::new(), editing: false, dirty_since: None, typed_since: None };
         d.load(doc, cur);
         d
     }
@@ -479,6 +485,27 @@ impl ToolsDialog {
         if let Some(t) = self.browser.ui(ctx) {
             act = Some(Act::AddBit(Box::new(t)));
         }
+        // an edit still waiting for a pause goes in before anything else changes the form or the list
+        let now = ctx.input(|i| i.time);
+        let key = self.edit_key();
+        let pending = key != self.loaded_key;
+        // the pause counts from the last change, not the first
+        if self.typed_since.as_ref().is_none_or(|(_, k)| *k != key) {
+            self.typed_since = Some((now, key.clone()));
+        }
+        let quiet = self.typed_since.as_ref().map_or(0.0, |(t, _)| now - t);
+        if pending && (act.is_some() || !open || quiet > TYPING_PAUSE) {
+            if self.apply_edit(&mut host.canvas.doc) {
+                host.canvas.touch();
+                self.dirty_since = Some(now);
+            }
+            self.loaded_key = key;
+        }
+        if self.edit_key() == self.loaded_key {
+            self.typed_since = None;
+        } else {
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(TYPING_PAUSE));
+        }
         let doc = &mut host.canvas.doc;
         let mut saved = false;
         match act {
@@ -562,16 +589,7 @@ impl ToolsDialog {
             Some(Act::Export) => crate::files::save("tools.json", gcarve_core::project::tool_library_to_json(&doc.tools).into_bytes(), host.files.msg_tx.clone()),
             _ => {}
         }
-        // a field the person changed goes into the project at once; the library file is written when typing pauses
-        let now = ctx.input(|i| i.time);
-        let key = self.edit_key();
-        if !saved && key != self.loaded_key {
-            if self.apply_edit(&mut host.canvas.doc) {
-                host.canvas.touch();
-                self.dirty_since = Some(now);
-            }
-            self.loaded_key = key;
-        }
+        // a field the person changed goes into the project when typing pauses (above); the library file a little later
         if saved {
             self.dirty_since = None;
             toollib::save(&host.canvas.doc.tools);

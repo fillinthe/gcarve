@@ -708,6 +708,49 @@ fn a_quit_asked_for_during_a_save_waits_for_the_save() {
     assert!(!h.state().test_quit_waiting(), "and goes on once it has landed");
 }
 
+/// inbox #236: a 3D model can be cut free (the board round it cleared to its lowest point) and turned a quarter turn
+/// from the 3D Models dialog; both survive a save and load.
+#[test]
+fn a_model_is_cut_free_and_turned_from_the_3d_models_dialog() {
+    let mut h = harness(false);
+    h.state_mut().test_open("pyramid.stl", include_bytes!("../../../samples/pyramid.stl"));
+    h.run_steps(6);
+    assert_eq!(h.state_mut().test_doc().reliefs.len(), 1, "the model came in");
+    assert!(h.state_mut().test_doc().reliefs[0].tris.is_some(), "its triangles are kept for turning");
+    h.state_mut().test_push("reliefs");
+    h.run_steps(4);
+    for label in ["Cut the part free", "Turn 90°"] {
+        let n = nodes(&h).into_iter().find(|n| n.label == label).unwrap_or_else(|| panic!("no {label:?} in 3D Models"));
+        assert!(click(&mut h, &n.id));
+        h.run_steps(4);
+    }
+    let doc = h.state_mut().test_doc();
+    assert!(doc.reliefs[0].free && doc.reliefs[0].spin == 1, "free {} spin {}", doc.reliefs[0].free, doc.reliefs[0].spin);
+    let back = gcarve_core::project::load_project(&gcarve_core::project::save_project(&doc)).expect("loads");
+    assert!(back.reliefs[0].free && back.reliefs[0].spin == 1, "kept in the project");
+}
+
+/// inbox #236: typing a bit's speed into the Tool Library reworked the toolpaths on every key (12000 = five times on a
+/// 3D model). The edit now goes into the project once typing pauses, and still in one piece.
+#[test]
+fn a_bit_edit_goes_in_once_typing_pauses() {
+    let mut h = harness(true);
+    h.state_mut().test_push("tools");
+    h.run_steps(4);
+    let rpm0 = h.state_mut().test_doc().tools[0].rpm;
+    let field = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::TextInput && n.value == rpm0.to_string()).expect("the RPM field");
+    assert!(click(&mut h, &field.id));
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    for d in ["1", "2", "0", "0", "0"] {
+        h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == field.id).expect("the field").type_text(d);
+        h.run_steps(1);
+        assert_eq!(h.state_mut().test_doc().tools[0].rpm, rpm0, "nothing goes in while typing");
+    }
+    h.run_steps(60); // a second of frames: the pause has passed
+    assert_eq!(h.state_mut().test_doc().tools[0].rpm, 12000, "the typed speed went in after the pause");
+}
+
 /// inbox #246: a drawn circle shows a Diameter box under Properties; a typed size keeps it round. A rectangle has none.
 #[test]
 fn a_circle_takes_a_new_diameter_from_its_box_and_a_rectangle_has_no_such_box() {

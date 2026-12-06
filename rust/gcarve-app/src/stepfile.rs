@@ -43,12 +43,12 @@ pub(crate) fn load_inproc(bytes: &[u8]) -> Result<Vec<Triangle>, String> {
         ids.sort_unstable();
         for id in ids {
             let Ok(shell) = table.to_compressed_shell(&table.shell[id]) else { continue };
-            // a coarse pass for the size, then facets a thousandth of it (curves look round, files stay small)
+            // a coarse pass for the size, then facets STEP_TOLERANCE of it (inbox #236: a thousandth looked coarse on a part with thin tapered edges)
             let size = shell.robust_triangulation(0.05).to_polygon().bounding_box().diameter();
             if !(size.is_finite() && size > 0.0) {
                 continue;
             }
-            let mesh = shell.robust_triangulation(size * 0.001).to_polygon();
+            let mesh = shell.robust_triangulation(size * STEP_TOLERANCE).to_polygon();
             let p = mesh.positions();
             let at = |i: usize| Pt3 { x: p[i].x, y: p[i].y, z: p[i].z };
             out.extend(mesh.faces().triangle_iter().map(|t| Triangle { a: at(t[0].pos), b: at(t[1].pos), c: at(t[2].pos) }));
@@ -66,6 +66,9 @@ pub(crate) fn load_inproc(bytes: &[u8]) -> Result<Vec<Triangle>, String> {
 /// CAD programs don't agree on which way is up (Fusion's default is Y), and a carving wants the model's thin side as
 /// its depth: when another side is clearly thinner than Z, the model is turned so that side points up (a quarter
 /// turn, never mirrored).
+/// how far a facet may stray from the true surface, as a share of the model's size
+const STEP_TOLERANCE: f64 = 0.0002;
+
 fn lay_flat(mut tris: Vec<Triangle>) -> Vec<Triangle> {
     let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
     for p in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {

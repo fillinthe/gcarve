@@ -661,6 +661,15 @@ pub fn save_project(d: &Document) -> String {
             if r.smooth != 0 {
                 ob.insert("smooth".into(), json!(r.smooth));
             }
+            if r.free {
+                ob.insert("free".into(), json!(true));
+            }
+            if r.up != 0 {
+                ob.insert("up".into(), json!(r.up));
+            }
+            if r.spin != 0 {
+                ob.insert("spin".into(), json!(r.spin));
+            }
             if r.pic.is_empty() && !r.height.is_empty() {
                 // a 3D model's height map travels with the project (opens on any computer and on the web)
                 ob.insert("heights".into(), json!({"nx": r.nx, "ny": r.ny, "data": crate::relief::pack_heights(&r.height)}));
@@ -781,6 +790,9 @@ pub fn load_project(text: &str) -> Result<Document, String> {
             clip_lo: arr(get(o, "slice")).first().map_or(0.0, |v| to_f64(v, 0.0)).clamp(0.0, 1.0),
             clip_hi: arr(get(o, "slice")).get(1).map_or(1.0, |v| to_f64(v, 1.0)).clamp(0.0, 1.0),
             smooth: int(o, "smooth", 0).clamp(0, 50) as u32,
+            free: flag(o, "free", false),
+            up: int(o, "up", 0).clamp(0, 5) as u8,
+            spin: int(o, "spin", 0).clamp(0, 3) as u8,
             ..Default::default()
         })
         .zip(arr(get(&root, "reliefs")))
