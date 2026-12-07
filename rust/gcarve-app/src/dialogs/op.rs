@@ -40,7 +40,7 @@ pub struct OpDialog {
     /// the right-side dock to draw in this frame (Dialogs::op_dock), None = floating
     pub dock: Option<egui::Rect>,
     /// Profile: clicks on the canvas place / remove tabs at the part's outline (Canvas::tab_pick)
-    place_tabs: bool,
+    pub(crate) place_tabs: bool,
     /// chamfer: sized by width (else by V depth)
     by_width: bool,
     /// Profile: the seldom-used rows (lead in, drag knife, keyhole, compensation, start point, last pass, onion skin)
@@ -315,10 +315,11 @@ impl OpDialog {
         let shown = self.op.kind == OpType::Profile && self.op.tabs;
         host.canvas.tab_marks = if shown { self.op.tab_points.clone() } else { Vec::new() };
         host.canvas.tab_marks_auto.clear();
-        if shown && on {
-            // ponytail: worked out every frame while placing; cache by op + doc revision if big nests feel slow
-            let doc = &host.canvas.doc;
-            let op = self.apply(doc);
+        // the evenly spaced tabs show whenever the form is open, so it is plain where they are (ticket #236)
+        let doc = &host.canvas.doc;
+        let op = self.apply(doc);
+        if shown && (on || doc.op_shape_ids(&op).len() <= 200) {
+            // ponytail: worked out every frame; cache by op + doc revision if big nests feel slow
             if let Some(tool) = doc.tools.get(op.tool.max(0) as usize) {
                 for id in doc.op_shape_ids(&op) {
                     let Some(s) = doc.find(id) else { continue };

@@ -68,6 +68,8 @@ impl ReliefDialog {
         let mut cut_out = false;
         // free turn in degrees about X, Y, Z (None = unchanged); Some from the fields or "Lay flat"
         let mut turn: Option<[f64; 3]> = None;
+        // "The file is in" changed: inches per file unit; the model goes back to its true size
+        let mut units: Option<f64> = None;
         let doc = &host.canvas.doc;
         if !doc.reliefs.is_empty() {
             self.cur = self.cur.min(doc.reliefs.len() - 1);
@@ -120,8 +122,23 @@ impl ReliefDialog {
                             ui.end_row();
                         }
                         ui.label("");
-                        crate::widgets::checkbox(ui, &mut self.keep_aspect, i18n::t("Keep proportions"));
+                        crate::widgets::checkbox(ui, &mut self.keep_aspect, i18n::t("Keep proportions")).on_hover_text(i18n::t("A new width or height scales the whole model, its depth too"));
                         ui.end_row();
+                        if let Some(r) = doc.reliefs.get(self.cur).filter(|r| r.tris.is_some()) {
+                            ui.label(i18n::t("The file is in")).tip(i18n::t("STL and OBJ files don't say their units. Pick the one your CAD program exported in: the model goes to its true size"));
+                            ui.horizontal(|ui| {
+                                let mut k = UNITS.iter().position(|(u, _)| (u - r.unit).abs() < 1e-9).map_or(3, |k| k as u8);
+                                let names = [(0u8, i18n::t("Millimetres")), (1, i18n::t("Inches")), (2, i18n::t("Centimetres")), (3, i18n::t("Sized by hand"))];
+                                let shown = if k == 3 { 4 } else { 3 };
+                                if super::combo(ui, "relief-unit", &mut k, &names[..shown], 130.0) && k < 3 {
+                                    units = Some(UNITS[k as usize].0);
+                                }
+                                if ui.button(i18n::t("True size")).on_hover_text(i18n::t("Back to the size in the file")).clicked() {
+                                    units = Some(if r.unit > 0.0 { r.unit } else { UNITS[0].0 });
+                                }
+                            });
+                            ui.end_row();
+                        }
                         ui.label(unit_label(i18n::t("Depth"), doc)).tip(i18n::t("Total carved depth: the model's top sits at the board surface, its base this far down"));
                         if self.f.ui(ui, "depth", doc) {
                             apply = true;
@@ -262,7 +279,7 @@ impl ReliefDialog {
                     next = Next::Toolpath;
                 }
             });
-            hint(ui, i18n::t("The model's (or picture's) footprint is stretched to the width and height; its height range maps to the depth. Use a ball-nose bit for finishing and an end mill for roughing. A lithophane: tick Dark parts stand high, cut it from white acrylic or Corian and keep the thinnest part about 1 / 16 in thick (board thickness minus depth)."));
+            hint(ui, i18n::t("A 3D model comes in at the size in its file, depth included; a picture's footprint is stretched to the width and height and its light and dark map to the depth. Use a ball-nose bit for finishing and an end mill for roughing. A lithophane: tick Dark parts stand high, cut it from white acrylic or Corian and keep the thinnest part about 1 / 16 in thick (board thickness minus depth)."));
         });
         if import {
             host.files.pick_into(ctx, i18n::t("3D models (.stl .3mf .obj .step)"), crate::files::MODEL_EXTS, "stl");
@@ -301,27 +318,35 @@ impl ReliefDialog {
         if cut_out && have {
             host.canvas.cut_out_models();
             *host.message = host.canvas.status.clone();
+            open = false; // the cut-out's form takes over, with the drawing free to place tabs on
         }
         if (apply || mirror.is_some()) && have {
             let doc = &mut host.canvas.doc;
             let vals = ["x", "y", "w", "h", "depth", "lift"].map(|k| self.f.get(k, doc));
             let keep = self.keep_aspect;
             let name = self.name.clone();
+            let (_, u, dec) = crate::shell::unit(doc);
+            let tol = 0.51 * 10f64.powi(-(dec as i32)) / u;
             doc.checkpoint();
             let r = &mut doc.reliefs[self.cur];
             let aspect = if r.h > 0.0 { r.w / r.h } else { 1.0 };
-            let (w_changed, h_changed) = ((vals[2] - r.w).abs() > 1e-9, (vals[3] - r.h).abs() > 1e-9);
+            // a box counts as edited only when it differs from the model by more than the box shows: the boxes show
+            // rounded numbers (9.000 for 228.6 mm), and taking those for edits made every box "changed", so Keep
+            // proportions never scaled anything and sizes crept to their rounded values
+            let moved = |typed: f64, was: f64| typed.is_finite() && (typed - was).abs() > tol;
+            let (w_changed, h_changed) = (moved(vals[2], r.w) && vals[2] > 0.0, moved(vals[3], r.h) && vals[3] > 0.0);
+            let (w0, d0) = (r.w, r.depth);
             r.name = name;
-            if vals[0].is_finite() {
+            if moved(vals[0], r.x) {
                 r.x = vals[0];
             }
-            if vals[1].is_finite() {
+            if moved(vals[1], r.y) {
                 r.y = vals[1];
             }
-            if vals[2].is_finite() && vals[2] > 0.0 {
+            if w_changed {
                 r.w = vals[2];
             }
-            if vals[3].is_finite() && vals[3] > 0.0 {
+            if h_changed {
                 r.h = vals[3];
             }
             if keep && w_changed && !h_changed {
@@ -329,10 +354,15 @@ impl ReliefDialog {
             } else if keep && h_changed && !w_changed {
                 r.w = r.h * aspect;
             }
-            if vals[4].is_finite() && vals[4] > 0.0 {
+            let d_changed = moved(vals[4], r.depth) && vals[4] > 0.0;
+            if d_changed {
                 r.depth = vals[4];
             }
-            if vals[5].is_finite() {
+            // a real part keeps its shape: the depth scales with the footprint unless it was typed too
+            if keep && r.unit > 0.0 && (w_changed || h_changed) && !d_changed && w0 > 1e-9 {
+                r.depth = d0 * r.w / w0;
+            }
+            if moved(vals[5], r.lift) {
                 r.lift = vals[5];
             }
             if let Some(m) = mirror {
@@ -354,20 +384,36 @@ impl ReliefDialog {
             let rot = turn.unwrap_or(r.rot);
             if (up, spin, rot) != (r.up, r.spin, r.rot) {
                 if let Some(base) = r.tris.clone() {
+                    // the model keeps its scale: the footprint (and a true-size model's depth) follow the new pose
+                    let was = gcarve_core::relief::extent(&gcarve_core::relief::posed(&base, r));
+                    let (scale, depth, mid) = (if was[0] > 1e-9 { r.w / was[0] } else { 0.0 }, r.depth, (r.x + r.w / 2.0, r.y + r.h / 2.0));
                     (r.up, r.spin, r.rot) = (up, spin, rot);
-                    let tris = gcarve_core::relief::posed(&base, r);
-                    // the new footprint's shape: keep the width, the depth follows the model's own proportions
-                    let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
-                    for q in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
-                        (x0, y0, x1, y1) = (x0.min(q.x), y0.min(q.y), x1.max(q.x), y1.max(q.y));
+                    gcarve_core::relief::size_to(&base, r, scale);
+                    if r.unit <= 0.0 {
+                        r.depth = depth; // sized by hand: the depth stays as typed
                     }
-                    if x1 - x0 > 1e-9 && y1 - y0 > 1e-9 {
-                        r.h = r.w * (y1 - y0) / (x1 - x0);
-                    }
-                    rasterize_relief(&tris, r, CELLS);
+                    (r.x, r.y) = (mid.0 - r.w / 2.0, mid.1 - r.h / 2.0);
+                    rasterize_relief(&gcarve_core::relief::posed(&base, r), r, CELLS);
                 }
             }
             let r = r.clone();
+            *host.message = size_note(doc, &r);
+            self.fill(doc, &r);
+            host.canvas.touch();
+        }
+        if let (Some(u), true) = (units, have) {
+            let doc = &mut host.canvas.doc;
+            doc.checkpoint();
+            let r = &mut doc.reliefs[self.cur];
+            if let Some(base) = r.tris.clone() {
+                let mid = (r.x + r.w / 2.0, r.y + r.h / 2.0);
+                if gcarve_core::relief::size_to(&base, r, u) {
+                    r.unit = u;
+                    (r.x, r.y) = (mid.0 - r.w / 2.0, mid.1 - r.h / 2.0);
+                }
+            }
+            let r = r.clone();
+            *host.message = size_note(doc, &r);
             self.fill(doc, &r);
             host.canvas.touch();
         }
@@ -399,32 +445,50 @@ pub fn import_file(name: &str, bytes: &[u8], host: &mut Host) {
             return;
         }
     };
-    let (mut x0, mut y0, mut x1, mut y1) = (1e300_f64, 1e300_f64, -1e300_f64, -1e300_f64);
-    for t in &tris {
-        for q in [t.a, t.b, t.c] {
-            x0 = x0.min(q.x);
-            x1 = x1.max(q.x);
-            y0 = y0.min(q.y);
-            y1 = y1.max(q.y);
-        }
-    }
-    let aspect = if x1 - x0 > 1e-9 && y1 - y0 > 1e-9 { (x1 - x0) / (y1 - y0) } else { 1.0 };
     let stem = std::path::Path::new(name).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_else(|| name.to_string());
     let mut r = Relief { id: doc.next_relief_id, name: stem.clone(), source: name.to_string(), ..Default::default() };
     doc.next_relief_id += 1;
-    let (max_w, max_h) = (doc.material.w * 0.5, doc.material.h * 0.5);
-    r.w = max_w.min(max_h * aspect);
-    r.h = r.w / aspect;
+    // its true size (ticket #236: every model came in half the board wide and 1/4 in deep, whatever the file said)
+    r.unit = gcarve_core::relief::guess_unit(&tris, doc.material.w.max(doc.material.h));
+    r.depth = 0.25f64.min(doc.material.t * 0.5); // a flat model (no height) keeps this
+    let unit = r.unit;
+    if !gcarve_core::relief::size_to(&tris, &mut r, unit) {
+        (r.unit, r.w, r.h) = (0.0, doc.material.w * 0.5, doc.material.h * 0.5);
+    }
     r.x = (doc.material.w - r.w) / 2.0;
     r.y = (doc.material.h - r.h) / 2.0;
-    r.depth = 0.25f64.min(doc.material.t * 0.5);
     rasterize_relief(&tris, &mut r, CELLS);
-    let n = tris.len();
     r.tris = Some(std::sync::Arc::new(tris)); // kept for this session: the model can be turned
+    *host.message = size_note(doc, &r);
+    // a part far smaller than the board (9 in on a 60 × 96 in sheet was a speck): the view goes to it, with room round it
+    let near = (r.w.max(r.h) * 3.0 < doc.material.w.max(doc.material.h)).then(|| { let pad = r.w.max(r.h) * 0.6; gcarve_core::geom::Rect { x0: r.x - pad, y0: r.y - pad, x1: r.x + r.w + pad, y1: r.y + r.h + pad } });
     doc.checkpoint();
     doc.reliefs.push(r);
     host.canvas.touch();
-    *host.message = i18n::tf("Imported 3D model {stem} ({tris} triangles). Place it in the 3D Models dialog, then add a 3D Model toolpath.", &[("stem", &stem), ("tris", &n)]);
+    if near.is_some() {
+        host.canvas.zoom_to(near);
+    }
+}
+
+/// inches per file unit of the "The file is in" choices: mm, in, cm
+const UNITS: [(f64, &str); 3] = [(1.0 / 25.4, "mm"), (1.0, "in"), (1.0 / 2.54, "cm")];
+
+/// What size the model is now and what to do when that is wrong or it doesn't fit the board
+fn size_note(doc: &Document, r: &Relief) -> String {
+    let (uname, u, dec) = crate::shell::unit(doc);
+    let size = format!("{:.dec$} × {:.dec$} × {:.dec$} {uname}", r.w * u, r.h * u, r.depth * u);
+    let read = UNITS.iter().find(|(v, _)| (v - r.unit).abs() < 1e-9).map_or("", |(_, n)| n);
+    let m = &doc.material;
+    // short first: the status line shows about 70 characters
+    let what = i18n::tf("{name}: {size} (from {read})", &[("name", &r.name), ("size", &size), ("read", &read)]);
+    let hint = if r.depth > m.t + 1e-6 {
+        i18n::t("Thicker than the board")
+    } else if r.w > m.w + 1e-6 || r.h > m.h + 1e-6 {
+        i18n::t("Bigger than the board")
+    } else {
+        i18n::t("Wrong? Set the unit in 3D Models")
+    };
+    format!("{what}. {hint}")
 }
 
 /// A picture becomes a relief (light = high, or dark = high for a lithophane): sized like an imported model, half the

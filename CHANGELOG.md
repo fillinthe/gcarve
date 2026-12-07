@@ -2,6 +2,19 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.53 (2026-12-06)
+
+Fixes
+- A 3D model (STL, OBJ, 3MF, STEP) comes in at the size in its file, depth included. It used to be fitted to half the board and 1/4 in deep whatever the file said. STL and OBJ files don't say their units: GCarve reads them as millimetres unless that makes the part tiny, and "The file is in" (3D Models) switches between mm, inches and cm. "True size" goes back to the file's size.
+- Turning, tilting or laying a model flat keeps its scale: width, height and depth follow the new pose. With Keep proportions a new width or height scales the depth too.
+- The preview of a 3D toolpath no longer paints the model as a solid block: its rows are drawn faint, in the drawing and in Simulate (2D and 3D), so the model, the carved board and the tabs of a cut-out stay visible.
+- "Cut it out with tabs" opens the cut-out's form with tab editing on: the tabs show as squares on the drawing; drag one along the outline, click the outline to add one, click a tab to remove it. The evenly spaced tabs of any Profile now show whenever its form is open.
+- Keep proportions in 3D Models works: a new width or height scales the other sizes. The boxes show rounded numbers, and those were taken for edits, so nothing followed.
+- A long thin 3D model no longer stops the app on graphics cards limited to 2048-pixel textures (its preview picture was too wide).
+- The view goes to a small 3D model when it is imported (a 9 in part on a 60 x 96 in board was a speck), Zoom to fit counts 3D models, and the 3D simulation frames a job that is far smaller than the board.
+- When a cut-out's form opens for its tabs, the view moves so the whole part stays in sight beside the form. The tab squares go away when the form closes.
+- The 3D button under the drawing works in Simulate too (it turns the carved board); it did nothing there.
+
 ## 0.1.52 (2026-12-06)
 
 New

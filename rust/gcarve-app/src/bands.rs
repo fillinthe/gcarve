@@ -55,6 +55,9 @@ pub struct Bands {
     pub rapids: Vec<Vec<Pt>>,
     /// cut polylines per depth bucket
     pub cuts: [Vec<Vec<Pt>>; BUCKETS],
+    /// cut polylines of 3D toolpaths: rows a stepover apart, drawn faint and without their cut width so the model
+    /// under them (and the tabs of its cut-out) stays visible (ticket #236)
+    pub faint: Vec<Vec<Pt>>,
     key: (u64, u64, usize, u64),
     built: bool,
 }
@@ -81,6 +84,7 @@ impl Bands {
         self.key = key;
         self.built = true;
         self.rapids.clear();
+        self.faint.clear();
         for c in &mut self.cuts {
             c.clear();
         }
@@ -95,6 +99,8 @@ impl Bands {
         // a new toolpath being set up in its dialog comes last, with no op in the document yet
         for (i, paths) in gen.paths.iter().enumerate() {
             let (visible, op_tool) = doc.ops.get(i).map_or((true, gen.draft_tool), |op| (op.visible && !doc.op_hidden_by_layers(op), op.tool));
+            // the draft of a new toolpath (no op yet) is a 3D one when its paths are named so; an op says itself
+            let dense = doc.ops.get(i).is_some_and(|op| op.kind == gcarve_core::document::OpType::Relief);
             if !visible || only.is_some_and(|o| !o.get(i).copied().unwrap_or(false)) {
                 continue;
             }
@@ -128,14 +134,14 @@ impl Bands {
                                 MoveType::ArcCw | MoveType::ArcCcw => crate::canvas::arc_points(p, q, m.i, m.j, m.kind == MoveType::ArcCcw),
                                 _ => vec![p, q],
                             };
-                            let chain = &mut self.cuts[b];
+                            let chain = if dense { &mut self.faint } else { &mut self.cuts[b] };
                             if last_kind != Some(false) || last_bucket != b || chain.last().and_then(|c| c.last()) != Some(&p) {
                                 chain.push(vec![p]);
                             }
                             chain.last_mut().unwrap().extend_from_slice(&pts[1..]);
                             last_kind = Some(false);
                             last_bucket = b;
-                            if let (Some(t), true) = (tool, have_here) {
+                            if let (Some(t), true, false) = (tool, have_here, dense) {
                                 let w = if t.kind == ToolType::VBit { (2.0 * d * (t.angle.to_radians() / 2.0).tan()).max(0.01) } else { t.diameter };
                                 for s in pts.windows(2) {
                                     segs.push(Seg { a: s[0], b: s[1], r: w / 2.0, bucket: b });

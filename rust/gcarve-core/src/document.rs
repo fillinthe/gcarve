@@ -655,6 +655,10 @@ pub struct Relief {
     pub spin: u8,
     /// free turn after `up` / `spin`, degrees about X, then Y, then Z (JSON "rot" when set; "Lay flat on a face" sets it)
     pub rot: [f64; 3],
+    /// inches per unit of the model's file (1 / 25.4 = a file in mm): the model then keeps its own proportions, depth
+    /// included, and comes in at its true size (ticket #236). 0 = stretched by hand (older projects, pictures).
+    /// JSON "unit" when set
+    pub unit: f64,
     /// the model's triangles as read from its file, kept for this session so it can be turned (not saved)
     pub tris: Option<std::sync::Arc<Vec<crate::relief::Triangle>>>,
 }
@@ -689,6 +693,7 @@ impl Default for Relief {
             up: 0,
             spin: 0,
             rot: [0.0; 3],
+            unit: 0.0,
             tris: None,
         }
     }

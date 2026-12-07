@@ -1321,6 +1321,8 @@ impl App {
                 self.all_paths = !self.all_paths;
                 crate::store::save("design-all-paths", if self.all_paths { "1" } else { "0" });
             }
+            // while simulating, the same button turns the carved board (it did nothing there: ticket #236)
+            ("design3d", _) if self.simulating() => self.view_3d = !self.view_3d,
             ("design3d", _) => {
                 self.shell.design3d = !self.shell.design3d && !self.canvas.doc.reliefs.is_empty();
                 if self.shell.design3d {
@@ -1466,9 +1468,17 @@ impl App {
                 }
             }
             ("opedit", v) => {
+                // "opedit:<i>:tabs" also starts placing tabs on the drawing
+                let (v, tabs) = v.strip_suffix(":tabs").map_or((v, false), |v| (v, true));
                 if let Some(i) = v.parse::<usize>().ok().filter(|&i| i < self.canvas.doc.ops.len()) {
                     let sel: Vec<i32> = self.canvas.sel.iter().copied().collect();
-                    self.cam.op = Some(dialogs::op::OpDialog::edit(&self.canvas.doc, i, &sel));
+                    let mut d = dialogs::op::OpDialog::edit(&self.canvas.doc, i, &sel);
+                    d.place_tabs = tabs;
+                    if tabs {
+                        self.canvas.fit_sel_in = 3; // once the form has taken its side of the window
+                    }
+                    self.cam.op = Some(d);
+                    self.shell.op_sel = Some(i);
                 }
             }
             ("opdelete", v) => {
@@ -2189,6 +2199,11 @@ impl eframe::App for App {
                 crate::store::save("ui.json", &serde_json::to_string(&self.ui_state).unwrap_or_default());
             }
         }
+        if self.cam.op.is_none() && !(self.canvas.tab_marks.is_empty() && self.canvas.tab_marks_auto.is_empty()) {
+            // the tab squares belong to the open Profile form: they stayed on the drawing after it closed
+            self.canvas.tab_marks.clear();
+            self.canvas.tab_marks_auto.clear();
+        }
         let shell = &mut self.shell;
         self.canvas.requests.retain(|r| match r {
             Request::Cmd(id) => {
@@ -2197,6 +2212,10 @@ impl eframe::App for App {
             }
             Request::EditRelief(id) => {
                 shell.push(format!("relief:{id}"));
+                false
+            }
+            Request::EditTabs(i) => {
+                shell.push(format!("opedit:{i}:tabs"));
                 false
             }
             _ => true,
@@ -3212,6 +3231,21 @@ impl App {
     pub(crate) fn test_relief_pick(&self) -> i32 {
         self.canvas.relief_pick
     }
+    /// (tabs placed by hand, evenly spaced tabs shown) on the drawing while a Profile form is open
+    pub(crate) fn test_tab_marks(&self) -> (Vec<[f64; 2]>, Vec<[f64; 2]>) {
+        (self.canvas.tab_marks.clone(), self.canvas.tab_marks_auto.clone())
+    }
+    pub(crate) fn test_view_3d(&self) -> bool {
+        self.view_3d
+    }
+    pub(crate) fn test_board_thickness(&mut self, t: f64) {
+        self.canvas.doc.material.t = t;
+        self.canvas.mutated();
+    }
+    pub(crate) fn test_cut_out(&mut self) {
+        self.canvas.cut_out_models();
+    }
+
     pub(crate) fn test_design3d(&self) -> bool {
         self.shell.design3d
     }

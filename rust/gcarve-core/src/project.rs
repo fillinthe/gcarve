@@ -685,6 +685,9 @@ pub fn save_project(d: &Document) -> String {
             if r.rot != [0.0; 3] {
                 ob.insert("rot".into(), json!(r.rot));
             }
+            if r.unit > 0.0 {
+                ob.insert("unit".into(), json!(r.unit));
+            }
             if r.pic.is_empty() && !r.height.is_empty() {
                 // a 3D model's height map travels with the project (opens on any computer and on the web)
                 ob.insert("heights".into(), json!({"nx": r.nx, "ny": r.ny, "data": crate::relief::pack_heights(&r.height)}));
@@ -808,6 +811,7 @@ pub fn load_project(text: &str) -> Result<Document, String> {
             free: flag(o, "free", false),
             up: int(o, "up", 0).clamp(0, 5) as u8,
             spin: int(o, "spin", 0).clamp(0, 3) as u8,
+            unit: num(o, "unit", 0.0).max(0.0),
             rot: { let a = arr(get(o, "rot")); [0, 1, 2].map(|i| a.get(i).map_or(0.0, |v| to_f64(v, 0.0))) },
             ..Default::default()
         })

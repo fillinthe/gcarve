@@ -18,6 +18,8 @@ pub struct Seg {
     pub z1: f64,
     pub tool: usize,
     pub rapid: bool,
+    /// a 3D toolpath's move: drawn faint, its rows would hide the carved model
+    pub faint: bool,
     /// minutes
     pub t0: f64,
     pub t1: f64,
@@ -32,7 +34,7 @@ pub fn segments(tp: &Toolpath, tool: usize, mut t: f64, motion: gcarve_core::ord
         let (nx, ny, nz) = (mv.x.unwrap_or(x), mv.y.unwrap_or(y), mv.z.unwrap_or(z));
         if have {
             let rapid = mv.kind == MoveType::Rapid;
-            out.push(Seg { x0: x, y0: y, z0: z, x1: nx, y1: ny, z1: nz, tool, rapid, t0: t, t1: t + dt });
+            out.push(Seg { x0: x, y0: y, z0: z, x1: nx, y1: ny, z1: nz, tool, rapid, faint: false, t0: t, t1: t + dt });
             t += dt;
         }
         (x, y, z, have) = (nx, ny, nz, true);
@@ -174,7 +176,11 @@ impl Player {
                 let ti = if tp.tool >= 0 { tp.tool } else { op.tool } as usize;
                 let Some(tool) = eff.get(ti) else { continue };
                 self.tools.push(tool.clone());
+                let from = self.segs.len();
                 t = segments(tp, self.tools.len() - 1, t, motion, &mut self.segs);
+                if op.kind == gcarve_core::document::OpType::Relief {
+                    self.segs[from..].iter_mut().for_each(|s| s.faint = true);
+                }
                 sps.push((tp, self.tools.len() - 1));
             }
         }

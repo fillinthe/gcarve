@@ -758,6 +758,27 @@ fn a_model_picked_on_the_drawing_is_cut_out_viewed_in_3d_and_finished_with_laps(
     let doc = h.state_mut().test_doc();
     let cut = doc.ops.last().expect("a cut-out toolpath");
     assert!(cut.kind == gcarve_core::document::OpType::Profile && cut.tabs && cut.tab_count == 4 && !cut.shape_ids.is_empty(), "a Profile with tabs round the outline");
+    // ticket #236 follow-up ("tabs can't be placed, I can't tell where they are"): the cut-out's form opens with its
+    // four tabs shown on the drawing and ready to edit; a click on the outline adds a fifth
+    let (placed, auto) = h.state_mut().test_tab_marks();
+    assert!(h.state_mut().test_op_open() && placed.is_empty() && auto.len() == 4, "the form shows the 4 tabs: {placed:?} {auto:?}");
+    let outline = doc.find(cut.shape_ids[0]).expect("the outline").c.clone();
+    let far = outline.nodes.iter().map(|n| n.p).max_by(|a, b| {
+        let d = |p: &gcarve_core::geom::Pt| auto.iter().map(|m| (m[0] - p.x).hypot(m[1] - p.y)).fold(f64::MAX, f64::min);
+        d(a).total_cmp(&d(b))
+    }).unwrap();
+    let at = h.state_mut().test_to_screen(far.x, far.y).expect("on screen");
+    h.event(egui::Event::PointerMoved(at));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    h.run_steps(4);
+    assert_eq!(h.state_mut().test_tab_marks().0.len(), 5, "the click on the outline added a tab to the four");
+    let ok = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == "OK").expect("OK");
+    assert!(click(&mut h, &ok.id));
+    h.run_steps(6);
+    assert_eq!(h.state_mut().test_doc().ops.last().unwrap().tab_points.len(), 5, "kept by the toolpath");
     // the cut-out selects the new outline; the sheet bar's 3D button shows the models in 3D
     let b = nodes(&h).into_iter().find(|n| n.label == "3D" && n.role == accesskit::Role::Button).expect("the 3D view button");
     assert!(click(&mut h, &b.id));
@@ -794,6 +815,13 @@ fn a_model_picked_on_the_drawing_is_cut_out_viewed_in_3d_and_finished_with_laps(
     let back = gcarve_core::project::load_project(&gcarve_core::project::save_project(&doc)).expect("loads");
     let op = back.ops.iter().find(|o| o.kind == gcarve_core::document::OpType::Relief).unwrap();
     assert_eq!((op.relief_way, op.relief_area), (2, 1), "kept in the project");
+    // in Simulate the sheet bar's 3D button turns the carved board (it did nothing there)
+    h.state_mut().test_push("mode:Simulate");
+    h.run_steps(8);
+    let b = nodes(&h).into_iter().find(|n| n.label == "3D" && n.role == accesskit::Role::Button).expect("the 3D button");
+    assert!(click(&mut h, &b.id));
+    h.run_steps(6);
+    assert!(h.state_mut().test_view_3d() && !h.state_mut().test_design3d(), "Simulate shows the carved board in 3D");
 }
 
 /// inbox #236: typing a bit's speed into the Tool Library reworked the toolpaths on every key (12000 = five times on a
@@ -983,4 +1011,214 @@ fn a_folder_stays_when_its_last_toolpath_is_deleted() {
     h.run_steps(6);
     assert_eq!(h.state_mut().test_doc().ops.len(), ops - 1, "the toolpath went");
     assert!(shown(&h), "its folder is still listed");
+}
+
+/// Ticket #236 follow-up: the user's own steps on any model, saved to look at in the real app.
+/// `GCARVE_MODEL_IN=part.stl GCARVE_MODEL_OUT=x.tlp cargo test -p gcarve-app a_model_job_for_a_look -- --ignored`
+#[test]
+#[ignore]
+fn a_model_job_for_a_look() {
+    let (Ok(src), Ok(out)) = (std::env::var("GCARVE_MODEL_IN"), std::env::var("GCARVE_MODEL_OUT")) else { return };
+    let mut h = harness(false);
+    h.state_mut().test_open(&src, &std::fs::read(&src).unwrap());
+    h.run_steps(6);
+    // GCARVE_MODEL_FLAT=1: lay it flat first; a board thick enough for it either way
+    if std::env::var("GCARVE_MODEL_FLAT").is_ok() {
+        let b = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == "Lay flat on its biggest face").expect("Lay flat");
+        assert!(click(&mut h, &b.id));
+        h.run_steps(6);
+    }
+    let deep = h.state_mut().test_doc().reliefs[0].depth;
+    if deep > h.state_mut().test_doc().material.t {
+        h.state_mut().test_board_thickness((deep * 8.0).ceil() / 8.0);
+        h.run_steps(4);
+    }
+    let close = nodes(&h).into_iter().find(|n| n.label == "Close" && n.role == accesskit::Role::Button).expect("3D Models is open");
+    assert!(click(&mut h, &close.id));
+    h.run_steps(4);
+    h.state_mut().test_push("kind:7");
+    h.run_steps(4);
+    let ok = nodes(&h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == "OK").expect("OK");
+    assert!(click(&mut h, &ok.id));
+    h.run_steps(10);
+    h.state_mut().test_cut_out();
+    h.run_steps(6);
+    let doc = h.state_mut().test_doc();
+    let r = &doc.reliefs[0];
+    eprintln!("model {} x {} x {} in at {}, {}; board {} x {} x {}", r.w, r.h, r.depth, r.x, r.y, doc.material.w, doc.material.h, doc.material.t);
+    for o in &doc.ops {
+        eprintln!("op {:?} {} depth {} tabs {} x{} shapes {}", o.kind, o.name, o.depth, o.tabs, o.tab_count, o.shape_ids.len());
+    }
+    std::fs::write(out, gcarve_core::project::save_project(&doc)).unwrap();
+    // the carved board against the model: how far below it anything cuts, how much is left standing on it
+    let g = gcarve_core::pipeline::regenerate(&doc);
+    eprintln!("warnings: {:?}", g.warnings);
+    let eff: Vec<_> = (0..doc.tools.len()).map(|i| gcarve_core::pipeline::tool_for_cut(&doc, i)).collect();
+    let sp: Vec<_> = doc.ops.iter().zip(&g.paths).flat_map(|(op, ps)| ps.iter().map(move |tp| (tp, if tp.tool >= 0 { tp.tool } else { op.tool } as usize))).map(|(tp, ti)| (tp, &eff[ti])).collect();
+    let hf = gcarve_core::sim::simulate(&sp, &doc.material, 1_500_000);
+    let (mut gouge, mut left, mut n) = (0.0_f64, 0.0_f64, 0);
+    let mut y = r.y + 0.2;
+    while y < r.y + r.h - 0.2 {
+        let mut x = r.x + 0.2;
+        while x < r.x + r.w - 0.2 {
+            let (want, got) = (-r.surface_at(x, y), hf.sample(x, y) as f64);
+            (gouge, left, n) = (gouge.max(got - want), left.max(want - got), n + 1);
+            x += 0.02;
+        }
+        y += 0.02;
+    }
+    eprintln!("simulated: {n} points on the model, cut too deep by at most {gouge:.4} in, left standing at most {left:.4} in, {} toolpaths, {:.0} min", sp.len(), g.minutes.iter().sum::<f64>());
+}
+
+/// Ticket #236 follow-up, steps 2 and 3 on any model through the 3D Models dialog: the unit choice, a typed width
+/// with Keep proportions, True size, and Lay flat. Prints what the model is after each.
+/// `GCARVE_MODEL_IN=part.stl cargo test -p gcarve-app a_real_model_through_the_3d_models_dialog -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn a_real_model_through_the_3d_models_dialog() {
+    let Ok(src) = std::env::var("GCARVE_MODEL_IN") else { return };
+    let mut h = harness(false);
+    h.state_mut().test_open(&src, &std::fs::read(&src).unwrap());
+    h.run_steps(6);
+    let size = |h: &mut H| { let r = h.state_mut().test_doc().reliefs[0].clone(); (r.w, r.h, r.depth, r.unit) };
+    let say = |what: &str, s: (f64, f64, f64, f64)| eprintln!("{what}: {:.3} x {:.3} x {:.3} in (unit {:.5})", s.0, s.1, s.2, s.3);
+    let first = size(&mut h);
+    say("imported", first);
+    let pick = |h: &mut H, from: &str, to: &str| {
+        let c = nodes(h).into_iter().find(|n| n.role == accesskit::Role::ComboBox && n.value == from).unwrap_or_else(|| panic!("no {from:?} drop-down"));
+        let choice = |h: &H| nodes(h).into_iter().find(|n| n.id != c.id && n.role != accesskit::Role::ComboBox && n.label == to);
+        // the list opens on a click; a second click when the first only closed the list of the choice before
+        for _ in 0..2 {
+            if choice(h).is_none() {
+                assert!(click(h, &c.id));
+                h.run_steps(4);
+            }
+        }
+        let o = choice(h).unwrap_or_else(|| panic!("no {to:?} choice"));
+        h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == o.id).expect("the choice").click_accesskit();
+        h.run_steps(4);
+    };
+    pick(&mut h, "Millimetres", "Inches");
+    let inch = size(&mut h);
+    say("read as inches", inch);
+    assert!((inch.0 / first.0 - 25.4).abs() < 1e-6 && (inch.2 / first.2 - 25.4).abs() < 1e-6, "all three sizes 25.4 times bigger");
+    pick(&mut h, "Inches", "Millimetres");
+    let back = size(&mut h);
+    say("read as mm again", back);
+    assert!((back.0 - first.0).abs() < 1e-9 && (back.2 - first.2).abs() < 1e-9);
+    // half the width typed, Tab: height and depth halve too
+    let want = format!("{:.3}", first.0);
+    let f = nodes(&h).into_iter().find(|n| n.value == want).unwrap_or_else(|| panic!("no width box showing {want}"));
+    assert!(click(&mut h, &f.id));
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.root().query_all(by()).find(|n| format!("{:?}", n.accesskit_node().id()) == f.id).expect("the box").type_text(&format!("{:.4}", first.0 / 2.0));
+    h.key_press(egui::Key::Tab);
+    h.run_steps(6);
+    let half = size(&mut h);
+    say("width halved", half);
+    assert!((half.1 / first.1 - 0.5).abs() < 1e-3 && (half.2 / first.2 - 0.5).abs() < 1e-3, "height and depth follow the width");
+    let press = |h: &mut H, label: &str| {
+        let b = nodes(h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == label).unwrap_or_else(|| panic!("no {label:?} button"));
+        assert!(click(h, &b.id));
+        h.run_steps(6);
+    };
+    press(&mut h, "True size");
+    let t = size(&mut h);
+    say("True size", t);
+    assert!((t.0 - first.0).abs() < 1e-9 && (t.2 - first.2).abs() < 1e-9);
+    press(&mut h, "Lay flat on its biggest face");
+    let flat = size(&mut h);
+    say("laid flat", flat);
+    let (mut a, mut b) = ([first.0, first.1, first.2], [flat.0, flat.1, flat.2]);
+    a.sort_by(f64::total_cmp);
+    b.sort_by(f64::total_cmp);
+    assert!(a.iter().zip(&b).all(|(x, y)| (x - y).abs() < 0.02), "the same three sizes, another one down: {a:?} {b:?}");
+    assert!(flat.2 <= flat.0.min(flat.1) + 1e-6, "flat: the depth is its smallest size");
+}
+
+/// Ticket #236 follow-up, the tabs step on any model with real pointer events: lay it flat, click it, "Cut it out
+/// with tabs", then drag a tab, add one on the outline and take one away, OK.
+/// `GCARVE_MODEL_IN=part.stl cargo test -p gcarve-app tabs_on_a_real_model -- --ignored --nocapture`
+#[test]
+#[ignore]
+fn tabs_on_a_real_model_are_dragged_added_and_removed() {
+    let Ok(src) = std::env::var("GCARVE_MODEL_IN") else { return };
+    let mut h = harness(false);
+    h.state_mut().test_open(&src, &std::fs::read(&src).unwrap());
+    h.run_steps(6);
+    let press = |h: &mut H, label: &str| {
+        let b = nodes(h).into_iter().find(|n| n.role == accesskit::Role::Button && (n.label == label || n.label.starts_with(label))).unwrap_or_else(|| panic!("no {label:?} button"));
+        assert!(click(h, &b.id));
+        h.run_steps(6);
+    };
+    press(&mut h, "Lay flat on its biggest face");
+    let deep = h.state_mut().test_doc().reliefs[0].depth;
+    h.state_mut().test_board_thickness((deep * 8.0).ceil() / 8.0);
+    h.run_steps(4);
+    press(&mut h, "Close");
+    let r = h.state_mut().test_doc().reliefs[0].clone();
+    let mouse = |h: &mut H, x: f64, y: f64, pressed: Option<bool>| {
+        let at = h.state_mut().test_to_screen(x, y).expect("on screen");
+        h.event(egui::Event::PointerMoved(at));
+        if let Some(pressed) = pressed {
+            h.event(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        }
+        h.run_steps(2);
+    };
+    let tap = |h: &mut H, x: f64, y: f64| {
+        mouse(h, x, y, Some(true));
+        mouse(h, x, y, Some(false));
+        h.run_steps(4);
+    };
+    // the middle of its top face (the box's middle may be the open notch of this part: any point of the box picks it)
+    tap(&mut h, r.x + r.w / 2.0, r.y + r.h * 0.8);
+    assert!(h.state_mut().test_relief_pick() > 0, "the click picked the model");
+    press(&mut h, "Cut it out with tabs");
+    let (placed, auto) = h.state_mut().test_tab_marks();
+    eprintln!("after the cut-out: form open {}, {} placed, {} evenly spaced at {:?}", h.state_mut().test_op_open(), placed.len(), auto.len(), auto.iter().map(|p| format!("{:.2},{:.2}", p[0] - r.x, p[1] - r.y)).collect::<Vec<_>>());
+    assert!(h.state_mut().test_op_open() && auto.len() == 4, "the form shows the 4 tabs");
+    // drag the first tab 0.6 in along X: it stays on the outline
+    let a = auto[0];
+    mouse(&mut h, a[0], a[1], Some(true));
+    for k in 1..=6 {
+        mouse(&mut h, a[0] + 0.1 * k as f64, a[1], None);
+    }
+    mouse(&mut h, a[0] + 0.6, a[1], Some(false));
+    h.run_steps(4);
+    let (placed, _) = h.state_mut().test_tab_marks();
+    eprintln!("after dragging one: {} tabs at {:?}", placed.len(), placed.iter().map(|p| format!("{:.2},{:.2}", p[0] - r.x, p[1] - r.y)).collect::<Vec<_>>());
+    assert!(placed.len() == 4 && !placed.iter().any(|p| (p[0] - a[0]).hypot(p[1] - a[1]) < 0.05), "the dragged tab moved, the part's four are now placed by hand");
+    let doc = h.state_mut().test_doc();
+    let outline = doc.find(doc.ops.last().unwrap().shape_ids[0]).unwrap().c.clone();
+    let on_line = |p: &[f64; 2]| gcarve_core::geom::nearest(&outline, gcarve_core::geom::pt(p[0], p[1])).d;
+    assert!(placed.iter().all(|p| on_line(p) < 0.01), "every tab sits on the outline");
+    // add one where no tab is near, then take it away again
+    let far = outline.nodes.iter().map(|n| n.p).max_by(|x, y| {
+        let d = |p: &gcarve_core::geom::Pt| placed.iter().map(|m| (m[0] - p.x).hypot(m[1] - p.y)).fold(f64::MAX, f64::min);
+        d(x).total_cmp(&d(y))
+    }).unwrap();
+    tap(&mut h, far.x, far.y);
+    assert_eq!(h.state_mut().test_tab_marks().0.len(), 5, "a click on the outline added a tab");
+    tap(&mut h, far.x, far.y);
+    assert_eq!(h.state_mut().test_tab_marks().0.len(), 4, "a click on that tab took it away");
+    tap(&mut h, far.x, far.y);
+    press(&mut h, "OK");
+    let doc = h.state_mut().test_doc();
+    let cut = doc.ops.last().unwrap();
+    eprintln!("kept by the toolpath: {} tabs, {} x {} in, depth {}", cut.tab_points.len(), cut.tab_width, cut.tab_height, cut.depth);
+    assert_eq!(cut.tab_points.len(), 5);
+    // and they are in the cut: the cut-out's path rises over each tab
+    let g = gcarve_core::pipeline::regenerate(&doc);
+    let tp = g.paths.last().unwrap();
+    let floor = -cut.depth;
+    let over: usize = cut.tab_points.iter().filter(|p| {
+        let (mut x, mut y, mut z) = (0.0, 0.0, 0.0);
+        tp.iter().flat_map(|t| &t.moves).any(|m| {
+            (x, y, z) = (m.x.unwrap_or(x), m.y.unwrap_or(y), m.z.unwrap_or(z));
+            (x - p[0]).hypot(y - p[1]) < 0.4 && z > floor + 0.05 && z < 0.0
+        })
+    }).count();
+    eprintln!("tabs left standing in the G-code path: {over} of {}", cut.tab_points.len());
+    assert_eq!(over, cut.tab_points.len(), "the cut lifts over every tab");
 }

@@ -3,7 +3,7 @@
 
 #[allow(unused_imports)] // a file may only use it under one cfg
 use gcarve_ui::i18n;
-use crate::canvas::{Canvas, Drag};
+use crate::canvas::{Canvas, Drag, Request};
 use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, Stroke, TextureHandle, TextureOptions};
 use gcarve_core::document::Relief;
 use gcarve_core::geom::{pt, Pt};
@@ -46,7 +46,17 @@ impl Canvas {
         if self.relief_tex.0.get(&0).is_none_or(|(old, _, _)| *old != k) {
             self.relief_tex.0.clear();
             if let Some(m) = gcarve_core::relief::composite(&self.doc.reliefs.iter().collect::<Vec<_>>()) {
-                let img = ColorImage::from_rgba_unmultiplied([m.nx as usize, m.ny as usize], &preview(&m, &self.doc.material));
+                let (nx, ny) = (m.nx as usize, m.ny as usize);
+                let mut rgba = preview(&m, &self.doc.material);
+                // no side over what the GPU takes (a long thin part: 2121 × 189 stopped the app on a 2048 limit, as
+                // bands.rs once did): every k-th pixel
+                let side = ctx.input(|i| i.max_texture_side).max(256);
+                let step = nx.max(ny).div_ceil(side).max(1);
+                let (tx, ty) = (nx.div_ceil(step), ny.div_ceil(step));
+                if step > 1 {
+                    rgba = (0..ty).flat_map(|y| (0..tx).map(move |x| (y * step * nx + x * step) * 4)).flat_map(|i| rgba[i..i + 4].to_vec()).collect();
+                }
+                let img = ColorImage::from_rgba_unmultiplied([tx, ty], &rgba);
                 let at = egui::Rect::from_min_max(Pos2::new(m.x as f32, m.y as f32), Pos2::new((m.x + m.w) as f32, (m.y + m.h) as f32));
                 self.relief_tex.0.insert(0, (k, ctx.load_texture("reliefs", img, TextureOptions::LINEAR), at));
             }
@@ -96,8 +106,10 @@ impl Canvas {
         (op.side, op.depth) = (Side::Outside, self.doc.material.t);
         (op.tabs, op.tab_count, op.tab_corners) = (true, 4, true);
         self.doc.ops.push(op);
-        self.status = i18n::t("Added a cut-out round the 3D part with 4 tabs: move them by dragging in the Profile dialog").into();
+        self.status = i18n::t("Added a cut-out with 4 tabs (the squares): drag a tab along the outline, click the outline to add one, click a tab to remove it").into();
         self.mutated();
+        // straight into its form, tabs shown and ready to be placed by hand (ticket #236: "tabs can't be placed")
+        self.requests.push(Request::EditTabs(self.doc.ops.len() - 1));
     }
 
     /// Topmost model whose rectangle contains `w`.

@@ -176,6 +176,40 @@ pub fn posed(tris: &[Triangle], r: &Relief) -> Vec<Triangle> {
     t.iter().map(|q| Triangle { a: turn(q.a), b: turn(q.b), c: turn(q.c) }).collect()
 }
 
+/// How far the triangles reach along X, Y and Z, in their own units
+pub fn extent(tris: &[Triangle]) -> [f64; 3] {
+    let (mut lo, mut hi) = ([f64::MAX; 3], [f64::MIN; 3]);
+    for q in tris.iter().flat_map(|t| [t.a, t.b, t.c]) {
+        for (k, v) in [q.x, q.y, q.z].into_iter().enumerate() {
+            (lo[k], hi[k]) = (lo[k].min(v), hi[k].max(v));
+        }
+    }
+    if tris.is_empty() { [0.0; 3] } else { [0, 1, 2].map(|k| hi[k] - lo[k]) }
+}
+
+/// Inches per file unit for a model whose file doesn't say (STL, OBJ): millimetres, as nearly every CAD program
+/// writes them, unless the model would then be under an inch and fits the board (`board` = its longer side) read
+/// as inches. A guess: the 3D Models dialog lets the user say.
+pub fn guess_unit(tris: &[Triangle], board: f64) -> f64 {
+    let e = extent(tris);
+    let big = e[0].max(e[1]).max(e[2]);
+    if big / 25.4 < 1.0 && big <= board { 1.0 } else { 1.0 / 25.4 }
+}
+
+/// The model at `scale` inches per file unit, as it lies now (`posed`): width, height and depth follow its own
+/// proportions. False when it has no size.
+pub fn size_to(tris: &[Triangle], r: &mut Relief, scale: f64) -> bool {
+    let e = extent(&posed(tris, r));
+    if !(e[0] > 1e-9 && e[1] > 1e-9 && scale > 0.0) {
+        return false;
+    }
+    (r.w, r.h) = (e[0] * scale, e[1] * scale);
+    if e[2] > 1e-9 {
+        r.depth = e[2] * scale;
+    }
+    true
+}
+
 /// "Lay flat on its biggest face" (inbox #236): the turn about X then Y (degrees, for `Relief::rot` with up = spin = 0)
 /// that puts the largest flat face of the model (triangles whose normals agree within about 2°, by area) face down
 /// on the board. None for an empty model.

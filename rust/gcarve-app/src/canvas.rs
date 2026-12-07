@@ -92,6 +92,8 @@ pub enum Request {
     EditText(i32),
     /// double-click on a 3D model: its settings (3D Models dialog at that model)
     EditRelief(i32),
+    /// open this toolpath's form with its tabs ready to be placed on the drawing (after "Cut it out with tabs")
+    EditTabs(usize),
     /// an app command id (shell ids: "kind:0", "link", "zoom:fit"…), run by the app at the end of the frame
     Cmd(&'static str),
 }
@@ -295,6 +297,9 @@ pub struct Canvas {
     pub(crate) tab_marks: Vec<[f64; 2]>,
     /// where the evenly spaced tabs fall on parts with none placed by hand (drawn hollow)
     pub(crate) tab_marks_auto: Vec<[f64; 2]>,
+    /// frames until the view goes to the selection: a toolpath form that opens over the drawing narrows it, and the
+    /// part it is about must stay in sight (0 = nothing pending)
+    pub(crate) fit_sel_in: u8,
     /// Picture Settings open: (frames left, picture index); a drag on the picture moves it from pic_drag (last point)
     pub(crate) pic_pick: (u8, usize),
     pub(crate) pic_drag: Option<Pt>,
@@ -444,6 +449,7 @@ impl Default for Canvas {
             pic_drag: None,
             tab_marks: Vec::new(),
             tab_marks_auto: Vec::new(),
+            fit_sel_in: 0,
             shot_hook: String::new(),
             card_closed: false,
             node_popup: None,
@@ -491,6 +497,16 @@ impl Canvas {
             let r = geom::bounds(&s.c);
             b = Some(match b { Some(a) => geom::Rect { x0: a.x0.min(r.x0), y0: a.y0.min(r.y0), x1: a.x1.max(r.x1), y1: a.y1.max(r.y1) }, None => r });
         }
+        // 3D models count too: "fit" on a drawing with only a model showed the whole board
+        for r in self.doc.reliefs.iter().filter(|_| !self.showing_all_sheets()) {
+            let m = geom::Rect { x0: r.x, y0: r.y, x1: r.x + r.w, y1: r.y + r.h };
+            b = Some(match b { Some(a) => geom::Rect { x0: a.x0.min(m.x0), y0: a.y0.min(m.y0), x1: a.x1.max(m.x1), y1: a.y1.max(m.y1) }, None => m });
+        }
+        self.zoom_to(b);
+    }
+
+    /// The view that shows `b` (board inches) with a margin; None or an empty box = the stock view.
+    pub fn zoom_to(&mut self, b: Option<geom::Rect>) {
         let mut rect = self.view_area(self.last_rect);
         rect.max.y -= self.bottom_inset;
         match b {
@@ -555,6 +571,16 @@ impl Canvas {
         let tiny = |r: Rect| r.width() < 120.0 || r.height() < 120.0;
         let refit = tiny(self.last_rect) && !tiny(full);
         self.last_rect = full;
+        if self.fit_sel_in > 0 {
+            self.fit_sel_in -= 1;
+            if self.fit_sel_in == 0 {
+                let b = self.doc.shapes.iter().filter(|s| self.sel.contains(&s.id)).map(|s| geom::bounds(&s.c)).reduce(|a, r| geom::Rect { x0: a.x0.min(r.x0), y0: a.y0.min(r.y0), x1: a.x1.max(r.x1), y1: a.y1.max(r.y1) });
+                if let Some(b) = b {
+                    let pad = b.w().max(b.h()) * 0.25;
+                    self.zoom_to(Some(geom::Rect { x0: b.x0 - pad, y0: b.y0 - pad, x1: b.x1 + pad, y1: b.y1 + pad }));
+                }
+            }
+        }
         if self.view.is_none() || refit {
             self.zoom_fit(); // Qt: open and F fit the shapes, the board when there are none (new documents too)
             if self.view.is_none() {
@@ -662,6 +688,10 @@ impl Canvas {
                         let r = Rect::from_two_pos(view.to_screen(pt(x0, y0 + h)), view.to_screen(pt(x0 + w, y0)));
                         painter.image(tex.id(), r, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE.gamma_multiply(fade));
                     }
+                }
+                let faint = Stroke::new(1.0, crate::bands::cut_color(0).gamma_multiply(0.16 * fade));
+                for ch in &self.bands.faint {
+                    painter.add(Shape::line(to(ch), faint));
                 }
                 for (b, chains) in self.bands.cuts.iter().enumerate() {
                     let stroke = Stroke::new(1.0, crate::bands::cut_color(b).gamma_multiply(fade));

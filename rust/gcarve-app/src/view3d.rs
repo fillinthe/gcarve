@@ -173,6 +173,9 @@ pub struct View3d {
     pub perspective: bool,
     /// screen offset of the projection centre (px), Qt panX / panY
     pan: egui::Vec2,
+    /// the job the camera was last brought to (its cut area's place and size): a small job on a big board is framed
+    /// once when it comes up, then the camera is the user's
+    framed: [u64; 4],
     frame: u64,
     /// the whole carved surface, coarse enough to stay quick
     coarse: Grid,
@@ -191,7 +194,7 @@ pub struct View3d {
 
 impl Default for View3d {
     fn default() -> Self {
-        View3d { want_trace: false, yaw: 35.0, pitch: 55.0, zoom: 1.0, z_scale: 1.0, show: SimShow::default(), wheel: Default::default(), perspective: false, pan: egui::Vec2::ZERO, frame: u64::MAX, coarse: Grid::default(), detail: None, quiet: 0.0, last_view: [0.0; 8], skirt_v: Vec::new(), skirt: Vec::new(), bw: 1.0, bh: 1.0, bt: 0.1 }
+        View3d { want_trace: false, yaw: 35.0, pitch: 55.0, zoom: 1.0, z_scale: 1.0, show: SimShow::default(), wheel: Default::default(), perspective: false, pan: egui::Vec2::ZERO, framed: [0; 4], frame: u64::MAX, coarse: Grid::default(), detail: None, quiet: 0.0, last_view: [0.0; 8], skirt_v: Vec::new(), skirt: Vec::new(), bw: 1.0, bh: 1.0, bt: 0.1 }
     }
 }
 
@@ -273,6 +276,7 @@ pub fn draw_moves(painter: &egui::Painter, p: &Player, show: SimShow, project: i
         } else {
             Color32::from_rgba_unmultiplied(90, 200, 230, 120)
         };
+        let col = if s.faint && !s.rapid { col.gamma_multiply(0.18) } else { col };
         // the move under way stops at the cutter when only the trail is shown
         let f = if trail && !done && s.t1 > s.t0 { ((p.pos - s.t0) / (s.t1 - s.t0)).clamp(0.0, 1.0) } else { 1.0 };
         let (a, b) = (project(s.x0, s.y0, s.z0), project(s.x0 + (s.x1 - s.x0) * f, s.y0 + (s.y1 - s.y0) * f, s.z0 + (s.z1 - s.z0) * f));
@@ -424,6 +428,22 @@ impl View3d {
             Some(rr) => self.bw.hypot(2.0 * rr) * 0.55,
             None => self.bw.hypot(self.bh) * 0.55 + self.bt,
         };
+        // a job far smaller than the board (a 9 in part on a 60 × 96 in sheet was a speck: ticket #236): the camera
+        // goes to the cut area once per job. Not for rotary jobs or screenshots with a set camera
+        let hf = &p.hf;
+        let job = [hf.x0.to_bits(), hf.y0.to_bits(), hf.nx as u64, hf.ny as u64];
+        if rot.is_none() && !hf.depth.is_empty() && job != self.framed && std::env::var("GCARVE_VIEW3D").is_err() {
+            self.framed = job;
+            let (w, h) = (hf.nx as f64 * hf.res, hf.ny as f64 * hf.res);
+            let rt = w.hypot(h) * 0.55 + self.bt;
+            if rt * 2.5 < r {
+                self.zoom = (r / rt * 0.7).clamp(1.0, 40.0);
+                let scale = rect.width().min(rect.height()) as f64 / (2.0 * r) * self.zoom;
+                let (x, y) = (hf.x0 + w / 2.0 - cxw, hf.y0 + h / 2.0 - cyw);
+                let (rx, ry) = (x * cy - y * sy, x * sy + y * cy);
+                self.pan = egui::vec2((-rx * scale) as f32, (ry * sp * scale) as f32);
+            }
+        }
         let scale = rect.width().min(rect.height()) as f64 / (2.0 * r) * self.zoom;
         let (ox, oy) = ((rect.center().x + self.pan.x) as f64, (rect.center().y + self.pan.y) as f64);
         // perspective: camera on the orbit at the distance where a 35° view frames the same radius as the orthographic one
