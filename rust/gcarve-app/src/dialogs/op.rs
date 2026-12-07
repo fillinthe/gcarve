@@ -160,6 +160,7 @@ impl OpDialog {
         f.set_bound("threadPitch", b, op.thread_pitch);
         f.set_bound("countersink", b, op.countersink);
         f.set_bound("skin", b, op.skin);
+        f.set_bound("offset", b, op.offset);
         f.set_bound("peck", b, op.peck);
         f.set_bound("flatDepth", b, if op.flat_depth > 0.0 { op.flat_depth } else { op.depth / 2.0 });
         f.set_bound("startDepth", b, op.start_depth);
@@ -188,7 +189,7 @@ impl OpDialog {
             tab_count: op.tab_count,
             by_spacing: op.tab_spacing > 0.0,
             by_width: op.chamfer_width > 0.0 || op.kind != OpType::Chamfer,
-            more: op.kind == OpType::Profile && (op.ramp_in > 0.0 || op.drag_knife > 0.0 || op.keyhole || op.cutter_comp || op.start_first || op.allowance > 0.0 || op.skin > 0.0),
+            more: op.kind == OpType::Profile && (op.ramp_in > 0.0 || op.drag_knife > 0.0 || op.keyhole || op.cutter_comp || op.start_first || op.allowance > 0.0 || op.skin > 0.0 || op.offset != 0.0),
             open_bits: false,
             open_selector: false,
             pick_photo: false,
@@ -222,6 +223,7 @@ impl OpDialog {
         op.stepover = if k == OpType::Texture { (self.stepover_pct as f64 / 100.0).clamp(0.2, 3.0) } else if k == OpType::Relief { (self.stepover_pct as f64 / 100.0).clamp(0.02, 1.0) } else if k == OpType::Pocket && op.adaptive { (self.stepover_pct as f64 / 100.0).clamp(0.03, 0.5) } else { (self.stepover_pct as f64 / 100.0).clamp(0.05, 1.0) };
         op.allowance = f.get_or("allowance", doc, op.allowance).max(0.0);
         op.skin = if k == OpType::Profile { f.get_or("skin", doc, op.skin).max(0.0) } else { 0.0 };
+        op.offset = if k == OpType::Profile { f.get_or("offset", doc, op.offset) } else { 0.0 };
         op.fit_holes = k == OpType::Drill && op.fit_holes;
         op.countersink = if k == OpType::Drill { f.get_or("countersink", doc, op.countersink).max(0.0) } else { 0.0 };
         op.thread_pitch = if k == OpType::Bore { f.get_or("threadPitch", doc, op.thread_pitch).max(0.0) } else { 0.0 };
@@ -1009,6 +1011,12 @@ impl OpDialog {
                             hint(ui, i18n::t("0 = off: extra clean-up pass on the line"));
                         });
                         ui.end_row();
+                        ui.label(unit_label(i18n::t("Offset from the line"), doc)).tip(i18n::t("Moves the whole cut off where it would run. Inside and outside cuts: a positive size leaves that much on the part, a negative one cuts that much into it. On the line: positive is outside the shape, negative inside. Closed shapes only. Handy after a round-over bit: cut the part out a hair off its line so no step shows."));
+                        ui.horizontal(|ui| {
+                            self.f.ui(ui, "offset", doc);
+                            hint(ui, i18n::t("0 = off: + leaves stock on the part, − cuts into it"));
+                        });
+                        ui.end_row();
                         ui.label(unit_label(i18n::t("Onion skin"), doc)).tip(i18n::t("Every pass stops this far above the full depth, so the parts stay held by a thin skin (good on a vacuum table, no tabs to sand). One last lap round each part, after all the others, cuts the skin. Tabs are left out. 0 = off; 0.01–0.02 in is typical."));
                         ui.horizontal(|ui| {
                             self.f.ui(ui, "skin", doc);
@@ -1175,6 +1183,22 @@ mod tests {
         // a shape drawn on the layer later is covered too
         let id = doc.add(gcarve_core::geom::make_rect(2.0, 0.0, 3.0, 1.0), Some(l));
         assert!(doc.op_shape_ids(&d.op).contains(&id));
+    }
+
+    #[test]
+    fn a_profile_offset_goes_through_the_form_with_its_sign() {
+        let doc = Document::default();
+        let mut op = new_op(&doc, OpType::Profile, &[1]);
+        op.offset = -0.01;
+        let mut d = OpDialog::from_op(&doc, op.clone(), Some(0), &[1]);
+        assert!(d.more, "a set offset opens the seldom-used rows");
+        assert!((d.apply(&doc).offset + 0.01).abs() < 1e-9);
+        d.f.map.insert("offset".into(), "-0.5mm".into());
+        assert!((d.apply(&doc).offset + 0.5 / 25.4).abs() < 1e-9);
+        // other kinds never carry one
+        let mut p = new_op(&doc, OpType::Pocket, &[1]);
+        p.offset = 0.02;
+        assert_eq!(OpDialog::from_op(&doc, p, Some(0), &[1]).apply(&doc).offset, 0.0);
     }
 
     #[test]

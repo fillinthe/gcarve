@@ -439,6 +439,10 @@ pub struct Op {
     /// profile: onion skin: every pass stops this far above the full depth, then one last lap per part (after all the
     /// parts of this toolpath) cuts the skin, so small parts stay held without tabs (JSON "skin" when set, Rust only)
     pub skin: f64,
+    /// profile: the cut is moved this far off where it would run (JSON "offset" when set, Rust only). Inside / outside
+    /// cuts: positive leaves that much on the part, negative cuts that much into it. On the line: positive = outside the
+    /// shape. Closed shapes only.
+    pub offset: f64,
     /// 3D finishing: only where the 3D toolpaths above it in the list (same model) left material this bit can reach
     /// (rest machining; JSON "rest" when set, Rust only)
     pub rest: bool,
@@ -570,6 +574,7 @@ impl Default for Op {
             thread_pitch: 0.0,
             countersink: 0.0,
             skin: 0.0,
+            offset: 0.0,
             rest: false,
             turn: false,
             waterline: false,

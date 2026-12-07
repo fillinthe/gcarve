@@ -2,6 +2,11 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.54 (2026-12-07)
+
+New
+- Profile toolpaths have "Offset from the line" (More options): the whole cut is moved off where it would run. Inside and outside cuts: a positive size leaves that much on the part, a negative one cuts that much into it. On-the-line cuts: positive is outside the shape, negative inside. Closed shapes only. Handy after a round-over bit: cut the part out a hair off its line and no step shows where the two bits meet.
+
 ## 0.1.53 (2026-12-06)
 
 Fixes

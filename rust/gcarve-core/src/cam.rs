@@ -698,13 +698,21 @@ pub fn generate_profile(op: &Op, tool: &Tool, contours: &[Contour], m: &Material
         if op.side != Side::On {
             let delta = if (op.side == Side::Outside) != hole { r } else { -r };
             waste_outside = Some(delta > 0.0);
+            // `offset`: further into the waste (positive, stock left on the part) or past the line into the part
+            let delta = delta + op.offset * delta.signum();
             offs = offset_region(&vec![poly.clone()], delta);
             if offs.is_empty() {
                 res.warnings.push(format!("{}: a shape is too small for the tool", op.name));
                 continue;
             }
             if op.allowance > 0.0 {
-                rough = offset_region(&vec![poly], delta + op.allowance.copysign(delta));
+                rough = offset_region(&vec![poly], delta + op.allowance * if waste_outside == Some(true) { 1.0 } else { -1.0 });
+            }
+        } else if op.offset != 0.0 {
+            offs = offset_region(&vec![poly], op.offset);
+            if offs.is_empty() {
+                res.warnings.push(format!("{}: a shape is too small for the offset", op.name));
+                continue;
             }
         }
         // Climb milling with a CW spindle keeps the material on the cutter's right (G41 side): outside cuts run CW,
@@ -3513,6 +3521,41 @@ mod last_pass_tests {
         let small = [make_polyline(&[pt(0.0, 0.0), pt(0.5, 0.0), pt(0.5, 0.5), pt(0.0, 0.5)], true)];
         let op = Op { kind: OpType::Profile, name: "P".into(), side: Side::Inside, depth: 0.25, ramp_in: 0.25, climb: true, ..Default::default() };
         assert_eq!(generate_profile(&op, &tool, &small, &m).warnings.len(), 1);
+    }
+
+    #[test]
+    fn a_profile_offset_moves_the_cut_off_the_line_either_way() {
+        let sq = [make_polyline(&[pt(1.0, 1.0), pt(3.0, 1.0), pt(3.0, 3.0), pt(1.0, 3.0)], true)];
+        let tool = Tool { diameter: 0.25, stepdown: 0.25, feed_xy: 100.0, feed_z: 30.0, ..Default::default() };
+        let m = Material::default();
+        // how far a cut point is outside the square (+) or inside it (-)
+        let off = |mv: &Move| {
+            let (x, y) = (mv.x.unwrap(), mv.y.unwrap());
+            let (dx, dy) = ((1.0 - x).max(x - 3.0), (1.0 - y).max(y - 3.0));
+            if dx > 0.0 && dy > 0.0 { dx.hypot(dy) } else { dx.max(dy) }
+        };
+        let at = |side: Side, offset: f64, allowance: f64| -> Vec<f64> {
+            let op = Op { kind: OpType::Profile, name: "P".into(), side, depth: 0.5, offset, allowance, climb: true, ..Default::default() };
+            let res = generate_profile(&op, &tool, &sq, &m);
+            assert!(res.warnings.is_empty(), "{:?}", res.warnings);
+            res.paths.iter().flat_map(|p| p.moves.iter().filter(|mv| mv.kind == MoveType::Linear && mv.x.is_some()).map(off)).collect()
+        };
+        let all = |v: &[f64], want: f64| !v.is_empty() && v.iter().all(|d| (d - want).abs() < 0.002);
+        assert!(all(&at(Side::Outside, 0.0, 0.0), 0.125), "no offset: the bit's edge is on the line");
+        assert!(all(&at(Side::Outside, 0.01, 0.0), 0.135), "positive leaves stock on the part");
+        assert!(all(&at(Side::Outside, -0.01, 0.0), 0.115), "negative cuts into the part");
+        assert!(all(&at(Side::Inside, 0.01, 0.0), -0.135), "inside cuts leave stock too");
+        assert!(all(&at(Side::Inside, -0.01, 0.0), -0.115));
+        assert!(all(&at(Side::On, 0.05, 0.0), 0.05), "on the line: positive is outside the shape");
+        assert!(all(&at(Side::On, -0.05, 0.0), -0.05));
+        // with a separate last pass the rough rings stay the allowance off the moved line
+        let both = at(Side::Outside, 0.01, 0.02);
+        assert!(both.iter().all(|d| (d - 0.135).abs() < 0.002 || (d - 0.155).abs() < 0.002) && both.iter().any(|d| *d > 0.15));
+        // and it survives a save
+        let mut doc = crate::document::Document::default();
+        doc.ops.push(Op { kind: OpType::Profile, offset: -0.01, ..Default::default() });
+        let back = crate::project::load_project(&crate::project::save_project(&doc)).unwrap();
+        assert_eq!(back.ops[0].offset, -0.01);
     }
 
     #[test]

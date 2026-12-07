@@ -368,6 +368,9 @@ pub(crate) fn op_json(op: &Op, tools: &[Tool]) -> Value {
     if op.skin > 0.0 {
         m.insert("skin".into(), json!(op.skin));
     }
+    if op.offset != 0.0 {
+        m.insert("offset".into(), json!(op.offset));
+    }
     if op.rest {
         m.insert("rest".into(), json!(true));
     }
@@ -501,6 +504,7 @@ pub(crate) fn op_from(o: &Value, tool_count: i32) -> Op {
         thread_pitch: num(o, "threadPitch", 0.0).max(0.0),
         countersink: num(o, "countersink", 0.0).max(0.0),
         skin: num(o, "skin", 0.0).max(0.0),
+        offset: num(o, "offset", 0.0),
         rest: flag(o, "rest", false),
         turn: flag(o, "turn", false),
         waterline: flag(o, "waterline", false),
