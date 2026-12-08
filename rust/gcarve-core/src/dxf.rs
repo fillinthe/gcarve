@@ -101,6 +101,39 @@ fn mtext_plain(s: &str) -> String {
     out.lines().map(str::trim).filter(|l| !l.is_empty()).collect::<Vec<_>>().join("\n")
 }
 
+/// The 3DFACE entities of a file as triangles, in the file's own units (a 3D model saved as DXF: error log 2026-12,
+/// 5,184 faces and no drawing). A face with four different corners gives two.
+// ponytail: faces only where they stand in the file (INSERT placements not applied), no POLYLINE polyface meshes;
+// add those when such a file turns up
+pub fn faces(text: &str) -> Vec<crate::relief::Triangle> {
+    use crate::relief::{Pt3, Triangle};
+    let mut out = Vec::new();
+    let mut lines = text.split(['\n', '\r']).map(str::trim).filter(|l| !l.is_empty());
+    let mut face: Option<[f64; 12]> = None;
+    let flush = |f: Option<[f64; 12]>, out: &mut Vec<Triangle>| {
+        if let Some(v) = f {
+            let p = |k: usize| Pt3 { x: v[k], y: v[4 + k], z: v[8 + k] };
+            out.push(Triangle { a: p(0), b: p(1), c: p(2) });
+            if p(3) != p(2) && p(3) != p(0) {
+                out.push(Triangle { a: p(0), b: p(2), c: p(3) });
+            }
+        }
+    };
+    while let (Some(code), Some(val)) = (lines.next(), lines.next()) {
+        let code = atoi(code);
+        if code == 0 {
+            flush(face.take(), &mut out);
+            if val == "3DFACE" {
+                face = Some([0.0; 12]);
+            }
+        } else if let (Some(v), 10..=13 | 20..=23 | 30..=33) = (face.as_mut(), code) {
+            v[(code as usize / 10 - 1) * 4 + code as usize % 10] = atof(val);
+        }
+    }
+    flush(face, &mut out);
+    out
+}
+
 fn import(text: &str, keep_text: bool) -> ImportResult {
     // 1. pairs (old Mac files end lines with a lone CR: lines() only splits on LF)
     let text = if text.contains('\r') { std::borrow::Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n")) } else { std::borrow::Cow::Borrowed(text) };
@@ -553,6 +586,16 @@ pub fn export_dxf(items: &[(&Contour, &str)]) -> String {
 mod curve_tests {
     use super::*;
     use crate::geom::bounds;
+
+    #[test]
+    fn faces_of_a_3d_model_saved_as_dxf_are_read_as_triangles() {
+        let face = |z: f64, fourth: (f64, f64)| format!("0\n3DFACE\n8\n0\n10\n0\n20\n0\n30\n{z}\n11\n4\n21\n0\n31\n{z}\n12\n4\n22\n3\n32\n{z}\n13\n{}\n23\n{}\n33\n{z}\n", fourth.0, fourth.1);
+        let src = format!("0\nSECTION\n2\nENTITIES\n{}{}0\nENDSEC\n0\nEOF\n", face(0.0, (4.0, 3.0)), face(2.0, (0.0, 3.0)));
+        let t = faces(&src.replace('\n', "\r\n"));
+        assert_eq!(t.len(), 3); // a triangle (fourth corner repeats the third) and a quad
+        assert!(t[0].c.x == 4.0 && t[0].c.y == 3.0 && t[2].c.x == 0.0 && t[2].c.z == 2.0);
+        assert!(import_dxf(&src).contours.is_empty() && import_dxf(&src).note.contains("3DFACE"));
+    }
 
     #[test]
     fn text_and_mtext_are_kept_when_asked() {

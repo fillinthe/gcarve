@@ -701,6 +701,7 @@ impl App {
                     self.message = e;
                 }
             },
+            Loaded::Model => self.import_stl(&name, &bytes),
             Loaded::Gcode(text) => {
                 if self.name == i18n::t("Untitled") {
                     self.name = name.rsplit_once('.').map(|(a, _)| a.to_string()).unwrap_or(name.clone());

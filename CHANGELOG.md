@@ -2,6 +2,15 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.56 (2026-12-08)
+
+New
+- A DXF or DWG file that holds a 3D model instead of a drawing (3D faces, as some 3D programs save) comes in as a 3D model, like an STL. It used to answer "Nothing to import".
+
+Fixes
+- SVG files that came in empty now open: files whose tags are written with a prefix (svg:path, svg:g), and SVG or DXF files saved as UTF-16 text.
+- An SVG whose shapes are all hidden (a layer switched off in the drawing program) or only inside definitions (a clip path, an unused symbol) brings them in and says so, instead of "Nothing to import". A hidden layer next to visible ones still stays out.
+
 ## 0.1.55 (2026-12-07)
 
 Changed

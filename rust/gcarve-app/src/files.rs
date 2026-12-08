@@ -452,6 +452,8 @@ pub enum Loaded {
     /// a whole project; the note says what came in (a VCarve file), "" for .tlp
     Project(Box<Document>, String),
     Imported(usize, String), // shapes added, note
+    /// a drawing file that holds a 3D model instead (DXF / DWG of 3D faces): the app imports it as a 3D model
+    Model,
     Error(String),
 }
 
@@ -536,13 +538,38 @@ pub(crate) fn run_helper(flag: &str, bytes: &[u8]) -> Option<(bool, Vec<u8>)> {
     Some((ok && out.is_ok(), out.unwrap_or_default()))
 }
 
+/// A text file's characters: UTF-8, or UTF-16 by its byte-order mark or its zero bytes (CorelDRAW and some Windows
+/// tools save SVG / DXF that way; read as UTF-8 they held no tags: "Nothing to import").
+pub fn text_of(bytes: &[u8]) -> std::borrow::Cow<'_, str> {
+    let le = match bytes {
+        [0xff, 0xfe, ..] => Some(true),
+        [0xfe, 0xff, ..] => Some(false),
+        [a, 0, b, 0, ..] if *a != 0 && *b != 0 => Some(true),
+        [0, a, 0, b, ..] if *a != 0 && *b != 0 => Some(false),
+        _ => None,
+    };
+    match le {
+        Some(le) => {
+            let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|&c| if le { u16::from_le_bytes(c) } else { u16::from_be_bytes(c) }).collect();
+            String::from_utf16_lossy(&units).trim_start_matches('\u{feff}').to_string().into()
+        }
+        None => String::from_utf8_lossy(bytes),
+    }
+}
+
 /// File types that come in as a 3D model
 pub const MODEL_EXTS: &[&str] = &["stl", "3mf", "obj", "step", "stp"];
 
 /// A 3D model file's triangles: STL / 3MF / OBJ by the engine, STEP through `stepfile`
 pub fn model_tris(name: &str, bytes: &[u8]) -> Result<Vec<gcarve_core::relief::Triangle>, String> {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
     if crate::stepfile::is_step(name, bytes) {
         crate::stepfile::load(bytes)
+    } else if ext == "dxf" || ext == "dwg" {
+        // a 3D model saved as a drawing: its 3DFACE entities (`load` answers `Loaded::Model` for such a file)
+        let text = if ext == "dwg" { dwg_to_dxf(bytes)? } else { text_of(bytes).into_owned() };
+        let tris = dxf::faces(&text);
+        if tris.is_empty() { Err(i18n::t("no 3D faces in the file").into()) } else { Ok(tris) }
     } else {
         gcarve_core::relief::load_stl(bytes)
     }
@@ -676,7 +703,7 @@ pub fn load(doc: &mut Document, name: &str, bytes: &[u8]) -> Loaded {
         ext = "dxf".into();
         std::borrow::Cow::Borrowed(dwg.as_str())
     } else {
-        String::from_utf8_lossy(bytes)
+        text_of(bytes)
     };
     match ext.as_str() {
         "tlp" => match project::load_project(&text) {
@@ -723,6 +750,10 @@ pub fn load(doc: &mut Document, name: &str, bytes: &[u8]) -> Loaded {
                 // an SVG that only wraps a picture (error log 2026-11-29): say what to do with it
                 if ext == "svg" && r.note.contains("use/image") {
                     return Loaded::Error(crate::i18n::t("This SVG holds only a picture, no lines to cut. Open the picture itself and use Vectors › Create › Trace Image…, or put it under the drawing with View › Picture to Draw Over….").to_string());
+                }
+                // a 3D model saved as DXF / DWG (error log 2026-12: 5,184 3DFACE and no drawing): it comes in as a model
+                if ext == "dxf" && r.note.contains("3DFACE") {
+                    return Loaded::Model;
                 }
                 return Loaded::Error(crate::i18n::tf("Nothing to import. {note}", &[("note", &r.note)]));
             }
@@ -1099,5 +1130,31 @@ mod picture_svg_tests {
             super::Loaded::Error(e) => assert!(e.contains("only a picture"), "{e}"),
             _ => panic!("expected an error"),
         }
+    }
+}
+
+#[cfg(test)]
+mod error_log_2026_12_tests {
+    use super::{load, model_tris, Loaded};
+    use gcarve_core::document::Document;
+
+    /// an SVG saved as UTF-16 (byte-order mark or not) reads like its UTF-8 twin; it used to be "Nothing to import"
+    #[test]
+    fn a_utf16_svg_opens() {
+        let svg = "<svg width=\"100\" height=\"100\"><path d=\"M0 0 L10 0 L10 10 Z\"/></svg>";
+        let le: Vec<u8> = svg.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        let be_bom: Vec<u8> = [0xfe, 0xff].into_iter().chain(svg.encode_utf16().flat_map(u16::to_be_bytes)).collect();
+        for bytes in [le, be_bom, svg.as_bytes().to_vec()] {
+            assert!(matches!(load(&mut Document::default(), "a.svg", &bytes), Loaded::Imported(1, _)));
+        }
+    }
+
+    /// a DXF holding only 3D faces is a 3D model: the app is told so, and the model loader reads its triangles
+    #[test]
+    fn a_dxf_of_3d_faces_comes_in_as_a_model() {
+        let dxf = "0\nSECTION\n2\nENTITIES\n0\n3DFACE\n10\n0\n20\n0\n30\n0\n11\n4\n21\n0\n31\n0\n12\n4\n22\n3\n32\n1\n13\n0\n23\n3\n33\n1\n0\nENDSEC\n0\nEOF\n";
+        assert!(matches!(load(&mut Document::default(), "part.DXF", dxf.as_bytes()), Loaded::Model));
+        assert_eq!(model_tris("part.DXF", dxf.as_bytes()).unwrap().len(), 2);
+        assert!(model_tris("flat.dxf", b"0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n").is_err());
     }
 }

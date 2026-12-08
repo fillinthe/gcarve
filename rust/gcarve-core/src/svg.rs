@@ -145,6 +145,10 @@ fn next_tag(s: &[u8], i: &mut usize) -> Option<Tag> {
         *i += 1;
     }
     t.name = txt(n0, *i);
+    // files written through an XML toolkit name every tag svg:path, svg:g … (error log 2026-12: they came in empty)
+    if let Some(plain) = t.name.strip_prefix("svg:") {
+        t.name = plain.to_string();
+    }
     loop {
         while *i < s.len() && s[*i].is_ascii_whitespace() {
             *i += 1;
@@ -560,6 +564,9 @@ struct Out {
     skipped: usize,
     /// use elements followed so far (a symbol holding many uses of itself fans out within the depth limit)
     uses: usize,
+    /// second try on a file that gave nothing: hidden shapes and the ones inside definitions (clip paths, symbols
+    /// nobody uses) count too
+    lenient: bool,
 }
 
 const MAX_USE_DEPTH: u32 = 8;
@@ -613,8 +620,17 @@ fn import(text: &str, keep_text: bool) -> ImportResult {
     let defs = collect_defs(text);
     let mut out = Out { keep: keep_text.then(Vec::new), ..Default::default() };
     scan(text, None, &defs, 0, &mut out);
-    let (contours, layers) = join_contours_tagged(out.contours, out.layers, 1e-5).into_iter().unzip();
     let mut note = String::from("SVG");
+    // nothing to see, no text, no picture: rather than "nothing to import", bring in what the file hides (a layer
+    // switched off in Inkscape / Illustrator) or only defines (error log 2026-12: four such SVGs)
+    if out.contours.is_empty() && out.texts == 0 && out.skipped == 0 && out.keep.as_ref().is_none_or(|k| k.is_empty()) {
+        out.lenient = true;
+        scan(text, None, &defs, 0, &mut out);
+        if !out.contours.is_empty() {
+            note += "; everything in the file was hidden or only a definition (a clip path, an unused symbol): brought in anyway";
+        }
+    }
+    let (contours, layers) = join_contours_tagged(out.contours, out.layers, 1e-5).into_iter().unzip();
     if out.texts > 0 {
         note += &format!("; skipped {} text (convert text to outlines)", out.texts);
     }
@@ -669,8 +685,10 @@ fn scan(text: &str, init: Option<Level>, defs: &HashMap<String, String>, depth: 
     }
     let mut pos = 0;
     let s = text.as_bytes();
+    // never drawing, even on the second try
+    const NEVER: [&str; 6] = ["metadata", "style", "script", "title", "desc", "foreignObject"];
     while let Some(t) = next_tag(s, &mut pos) {
-        if SKIP.contains(&t.name.as_str()) {
+        if SKIP.contains(&t.name.as_str()) && !(out.lenient && !NEVER.contains(&t.name.as_str())) {
             if !t.self_close {
                 skip_depth += if t.close { -1 } else { 1 };
             }
@@ -687,9 +705,8 @@ fn scan(text: &str, init: Option<Level>, defs: &HashMap<String, String>, depth: 
             continue;
         }
 
-        let hidden = stack.last().is_some_and(|l| l.hidden)
-            || attr(&t.attr, "display") == "none"
-            || attr(&t.attr, "style").contains("display:none");
+        let hidden = !out.lenient
+            && (stack.last().is_some_and(|l| l.hidden) || attr(&t.attr, "display") == "none" || attr(&t.attr, "style").contains("display:none"));
         let mut parent = stack.last().map_or(Affine::default(), |l| l.m);
         let own = parse_transform(attr(&t.attr, "transform"));
         let mut layer = stack.last().map_or(String::new(), |l| l.layer.clone());
@@ -787,6 +804,21 @@ fn scan(text: &str, init: Option<Level>, defs: &HashMap<String, String>, depth: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prefixed_hidden_and_defined_only_shapes_still_come_in() {
+        let p = "<path d=\"M0 0 L10 0 L10 10 Z\"/>";
+        let prefixed = "<svg:svg xmlns:svg=\"http://www.w3.org/2000/svg\" width=\"100\" height=\"100\"><svg:g><svg:path d=\"M0 0 L10 0 L10 10 Z\"/></svg:g></svg:svg>";
+        let r = import_svg(prefixed);
+        assert!(r.contours.len() == 1 && r.note == "SVG", "{}", r.note);
+        for src in [format!("<svg width=\"100\" height=\"100\"><g style=\"display:none\">{p}</g></svg>"), format!("<svg width=\"100\" height=\"100\"><defs><clipPath id=\"a\">{p}</clipPath></defs></svg>")] {
+            let r = import_svg_with_text(&src);
+            assert!(r.contours.len() == 1 && r.note.contains("brought in anyway"), "{}", r.note);
+        }
+        // a hidden layer next to a shown one stays hidden
+        let r = import_svg(&format!("<svg width=\"100\" height=\"100\"><g style=\"display:none\">{p}</g><rect width=\"5\" height=\"5\"/></svg>"));
+        assert!(r.contours.len() == 1 && r.note == "SVG", "{}", r.note);
+    }
 
     #[test]
     fn strtod_prefixes() {
