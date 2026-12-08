@@ -592,6 +592,8 @@ fn summary(c: &Canvas, limit: usize, layer: Option<&str>) -> Value {
 fn check(doc: &gcarve_core::document::Document) -> Value {
     let gen = pipeline::regenerate(doc);
     let eff: Vec<_> = doc.ops.iter().map(|o| if o.tool >= 0 && (o.tool as usize) < doc.tools.len() { pipeline::tool_for_cut(doc, o.tool as usize) } else { Default::default() }).collect();
+    // the issue checks look bits up by their number in the library, not by toolpath
+    let by_bit: Vec<_> = (0..doc.tools.len()).map(|i| pipeline::tool_for_cut(doc, i)).collect();
     json!({
         "minutes": (gen.minutes.iter().sum::<f64>() * 10.0).round() / 10.0,
         "per_toolpath": doc.ops.iter().zip(&gen.paths).zip(&gen.minutes).zip(&eff).map(|(((o, p), m), t)| {
@@ -604,8 +606,8 @@ fn check(doc: &gcarve_core::document::Document) -> Value {
         "feed_units": "in/min, stepdown in; level 0 fine, 1 check, 2 problem",
         "warnings": gen.warnings,
         "order_problems": pipeline::order_issues(doc),
-        "machine_problems": pipeline::machine_issues(doc, &eff),
-        "safety": pipeline::keep_out_issues(doc, &eff, &gen.paths),
+        "machine_problems": pipeline::machine_issues(doc, &by_bit),
+        "safety": pipeline::keep_out_issues(doc, &by_bit, &gen.paths),
         "note": "no tool can promise a safe cut: tell the user to run File › Export Air-Cut Test first",
     })
 }
@@ -1006,6 +1008,31 @@ mod tests {
         assert_eq!(call_tool(&mut app, "run_command", json!({"id": "nope"}))["isError"], true);
         call_tool(&mut app, "run_command", json!({"id": "fit"}));
         assert_eq!(app.1, vec!["fit"]);
+    }
+
+    /// inbox #278: the TTC450 Ultra's 500 W spindle tops out at 12,000 RPM, and a faster bit is flagged
+    #[test]
+    fn a_small_spindle_flags_a_bit_set_faster_than_it_turns() {
+        let mut app = T(Canvas::default(), vec![]);
+        call_tool(&mut app, "set_board", json!({"width": 12, "height": 8, "thickness": 0.75, "material": "Plywood"}));
+        call_tool(&mut app, "add_shapes", json!({"shapes": [{"type": "rect", "x": 1, "y": 1, "w": 10, "h": 6}]}));
+        let r = call_tool(&mut app, "set_machine", json!({"name": "TTC450 Ultra"}));
+        assert!(r["isError"].is_null(), "{r}");
+        let m = app.0.doc.material.machine.clone().unwrap();
+        assert_eq!((m.rpm_min, m.rpm_max), (8000.0, 12000.0));
+        app.0.select_all();
+        call_tool(&mut app, "add_toolpath", json!({"kind": "profile", "bit": {"type": "end_mill", "diameter": 0.125}}));
+        let b = app.0.doc.ops[0].tool as usize;
+        let problems = |app: &mut T| -> String {
+            let c: Value = serde_json::from_str(call_tool(app, "check", json!({}))["content"][0]["text"].as_str().unwrap()).unwrap();
+            c["machine_problems"].to_string()
+        };
+        call_tool(&mut app, "set_bit_feeds", json!({"bit": b, "feed_xy": 40, "rpm": 18000}));
+        let p = problems(&mut app);
+        assert!(p.contains("18000 RPM is above the spindle's 12000 max"), "{p}");
+        call_tool(&mut app, "set_bit_feeds", json!({"bit": b, "feed_xy": 40, "rpm": 12000}));
+        let p = problems(&mut app);
+        assert!(!p.contains("above the spindle"), "{p}");
     }
 
     #[test]

@@ -921,6 +921,7 @@ impl Canvas {
             op.name = i18n::tr(&s.name).to_string();
             op.shape_ids = s.shape_ids.clone();
             (op.side, op.depth, op.flat_depth) = (s.side, s.depth, s.flat_depth);
+            op.tabs &= op.depth > op.tab_height; // an engraving is shallower than a tab is tall: none to make
             if s.tabs {
                 (op.tabs, op.tab_count, op.tab_corners) = (true, 4, true);
             }

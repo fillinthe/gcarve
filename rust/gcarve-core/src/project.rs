@@ -156,6 +156,9 @@ pub fn tool_to_json(t: &Tool) -> Value {
     if t.cut_length > 0.0 {
         o.as_object_mut().unwrap().insert("cutLength".into(), json!(t.cut_length));
     }
+    if t.own_feeds {
+        o.as_object_mut().unwrap().insert("ownFeeds".into(), json!(true));
+    }
     o
 }
 
@@ -184,6 +187,7 @@ pub fn tool_from_json(o: &Value) -> Tool {
     t.slot = int(o, "slot", 0).max(0);
     t.radius = num(o, "radius", 0.0).max(0.0);
     t.cut_length = num(o, "cutLength", 0.0).max(0.0);
+    t.own_feeds = o.get("ownFeeds").and_then(|v| v.as_bool()).unwrap_or(false);
     if t.kind == ToolType::Plasma {
         t.pierce_height = num(o, "pierceHeight", t.pierce_height).max(0.0);
         t.pierce_delay = num(o, "pierceDelay", t.pierce_delay).max(0.0);

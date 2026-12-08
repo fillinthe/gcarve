@@ -90,7 +90,12 @@ impl ToolsDialog {
         if !std::mem::replace(&mut self.editing, true) {
             doc.checkpoint();
         }
-        let t = self.tool(doc, &doc.tools[self.cur]);
+        let old = &doc.tools[self.cur];
+        let mut t = self.tool(doc, old);
+        // feeds typed here are what the bit cuts at from now on (they used to lose to the automatic suggestion
+        // until a material preset was saved); 0.5 % covers a number shown rounded in mm and read back
+        let moved = |a: f64, b: f64| (a - b).abs() > 0.005 * a.abs().max(b.abs()).max(1e-9);
+        t.own_feeds |= moved(t.feed_xy, old.feed_xy) || moved(t.feed_z, old.feed_z) || moved(t.stepdown, old.stepdown) || t.rpm != old.rpm;
         doc.tools[self.cur] = t;
         true
     }
@@ -772,5 +777,31 @@ mod tests {
         assert_eq!(super::super::chip_in_mm("A bit slow: 0.0020 in/tooth, MDF likes 0.004–0.006."), "A bit slow: 0.051 in/tooth, MDF likes 0.102–0.152.");
         doc.bare_unit_in = 12.0; // feet: still in/min, and the label says so
         assert_eq!(rate_label("Feed XY", &doc), "Feed XY (in/min)");
+    }
+
+    /// inbox #279: feeds typed for a bit are what it cuts at; the automatic suggestion used to replace them until a
+    /// material preset was saved. A bit nobody typed feeds for keeps the suggestion.
+    #[test]
+    fn feeds_typed_for_a_bit_are_what_it_cuts_at() {
+        use gcarve_core::pipeline;
+        let mut doc = Document::default();
+        doc.bare_unit_in = 1.0 / 25.4;
+        doc.tools = vec![Tool { name: "V".into(), kind: ToolType::VBit, diameter: 0.5, angle: 90.0, feed_xy: 40.0, feed_z: 20.0, rpm: 12000, stepdown: 0.1, ..Default::default() }];
+        assert!(doc.material.auto_feeds);
+        let auto = pipeline::tool_for_cut(&doc, 0);
+        assert!((auto.stepdown - 0.1).abs() > 1e-6 || auto.rpm != 12000, "untyped: the suggestion is used");
+        // only the name changes: mm numbers shown rounded and read back are not "typed feeds"
+        let mut d = ToolsDialog::new(&doc, 0);
+        d.name = "V-bit".into();
+        assert!(d.apply_edit(&mut doc) && !doc.tools[0].own_feeds);
+        // a pass depth of 3 mm is typed
+        let mut d = ToolsDialog::new(&doc, 0);
+        d.f.map.insert("stepdown".into(), "3".into());
+        assert!(d.apply_edit(&mut doc) && doc.tools[0].own_feeds);
+        let own = pipeline::tool_for_cut(&doc, 0);
+        assert!((own.stepdown * 25.4 - 3.0).abs() < 1e-9 && own.rpm == 12000 && (own.feed_xy - 40.0).abs() < 0.2, "{own:?}");
+        // and it survives a save
+        let back = gcarve_core::project::load_project(&gcarve_core::project::save_project(&doc)).unwrap();
+        assert!(back.tools[0].own_feeds && (pipeline::tool_for_cut(&back, 0).stepdown * 25.4 - 3.0).abs() < 1e-9);
     }
 }

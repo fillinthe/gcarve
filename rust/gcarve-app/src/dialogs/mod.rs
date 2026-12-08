@@ -641,13 +641,24 @@ pub fn tool_advice(doc: &Document, i: usize) -> Option<(Tool, &'static str, Feed
     let t = doc.tools.get(i)?;
     let e = gcarve_core::pipeline::tool_for_cut(doc, i);
     let a = gcarve_core::pipeline::assess(doc, &e, e.feed_xy, e.feed_z, e.rpm, e.stepdown);
-    let src = if gcarve_core::cam::preset_for(t, &doc.material.kind).is_some() { "preset" } else if doc.material.auto_feeds { "auto" } else { "default" };
+    let src = if gcarve_core::cam::preset_for(t, &doc.material.kind).is_some() { "preset" } else if doc.material.auto_feeds && !t.own_feeds { "auto" } else { "default" };
     Some((e, src, a))
 }
 
-/// Tool line + meter as shown under the tool combo of every toolpath dialog.
-pub fn tool_advice_ui(ui: &mut egui::Ui, doc: &Document, i: usize, width: f32) {
-    let Some((e, src, a)) = tool_advice(doc, i) else { return };
+/// The bit as a toolpath with its own pass depth cuts with it (`pass` 0 = the bit's), and the assessment of that.
+pub fn tool_advice_at(doc: &Document, i: usize, pass: f64) -> Option<(Tool, &'static str, FeedAssessment)> {
+    let (mut e, src, mut a) = tool_advice(doc, i)?;
+    if pass > 0.0 {
+        e.stepdown = gcarve_core::cam::step_down(pass, &e);
+        a = gcarve_core::pipeline::assess(doc, &e, e.feed_xy, e.feed_z, e.rpm, e.stepdown);
+    }
+    Some((e, src, a))
+}
+
+/// Tool line + meter as shown under the tool combo of every toolpath dialog. `pass` = the toolpath's own pass depth
+/// (0 = none): the line used to show the bit's suggested pass even with one typed (inbox #279).
+pub fn tool_advice_ui(ui: &mut egui::Ui, doc: &Document, i: usize, width: f32, pass: f64) {
+    let Some((e, src, a)) = tool_advice_at(doc, i, pass) else { return };
     let note = match src { "preset" => i18n::t(" (saved preset)"), "auto" => i18n::t(" (suggested)"), _ => i18n::t(" (bit defaults)") };
     let sd = fmt_len(e.stepdown);
     let mut line = i18n::tf("In {kind}: feed {feed_xy} / plunge {feed_z} in/min · {rpm} rpm · pass {stepdown} in{note}", &[("kind", &doc.material.kind), ("feed_xy", &format!("{:.0}", crate::units::rate(doc, e.feed_xy))), ("feed_z", &format!("{:.0}", crate::units::rate(doc, e.feed_z))), ("rpm", &e.rpm), ("stepdown", &sd), ("note", &note)]);

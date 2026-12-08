@@ -2,6 +2,21 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.55 (2026-12-07)
+
+Changed
+- Feeds, RPM and pass depth typed for a bit in the Tool Library are what the bit cuts at. With automatic feeds on they used to be replaced by GCarve's suggestion until a preset was saved for the board's material. A bit nobody typed feeds for still gets the suggestion. Typed feeds far outside what the bit can take show a warning. Bits edited before this version: type the number again once.
+- A pass depth is cut as typed down to 0.0005 in (0.013 mm). Anything under 0.005 in used to be raised to 0.005 in without a word; thinner than 0.0005 in is raised and says so.
+- Tabs taller than the cut is deep can't be made: the toolpath now says there are none instead of leaving them out silently.
+
+Fixes
+- A Profile cut along an open line with a ramp entry reaches full depth from end to end: the bit now runs back along the line at full depth. Before, the stretch of the last ramp stayed too shallow, and a single ramped pass left most of a short line shallow.
+- A line in a Profile toolpath with an onion skin is cut to full depth (there is no part for the skin to hold). It stopped a skin short.
+- A separate last pass on a cut on the line (or an open line) has no side to leave stock on: the toolpath now says it is left out instead of dropping it silently.
+- The feeds line under the bit in a toolpath form shows the pass depth typed in that toolpath, and judges the feeds by it. It showed the bit's suggested pass depth whatever was typed.
+- Two Trees TTC450 Ultra: the 500 W spindle is listed at 8,000 to 12,000 RPM. It said 30,000, the top of the range on the maker's page, which the 500 W spindle does not reach. Choose the machine again to get the new numbers in a drawing made before.
+- AI assistants (MCP): "check" now reports a bit set faster or slower than the spindle turns, and a bit's holder near a clamp. It looked the bits up by toolpath number, so most of these were missed.
+
 ## 0.1.54 (2026-12-07)
 
 New

@@ -194,7 +194,7 @@
      "power_kw": 0.5,
      "power_hp": null,
      "rpm_min": 8000,
-     "rpm_max": 30000,
+     "rpm_max": 12000,
      "collet": "ER11 (0.5-7 mm)",
      "cooling": null,
      "vfd": null,
@@ -249,7 +249,8 @@
    ],
    "estimated": {
     "rapid_mm_min": "published 'max speed'",
-    "rapid_ipm": "converted from the published mm rapid"
+    "rapid_ipm": "converted from the published mm rapid",
+    "spindles[0]": "maker page says 8,000-30,000 RPM \"depending on installation\"; the 500 W spindle itself is sold as 12,000 RPM (Two Trees spindle kit listings, user report #278)"
    },
    "notes": "Dual 12H linear rails."
   },

@@ -87,7 +87,7 @@ pub fn assess(doc: &Document, t: &Tool, feed_xy: f64, feed_z: f64, rpm: i32, ste
 /// The tool as it will cut: material preset, or the suggestion (machine limits, maker chip load) when auto feeds is on.
 pub fn tool_for_cut(doc: &Document, i: usize) -> Tool {
     let t = &doc.tools[i];
-    if preset_for(t, &doc.material.kind).is_some() || !doc.material.auto_feeds {
+    if preset_for(t, &doc.material.kind).is_some() || !doc.material.auto_feeds || t.own_feeds {
         return effective_tool(t, &doc.material.kind);
     }
     if t.kind == crate::document::ToolType::Plasma {
@@ -223,6 +223,14 @@ pub fn regenerate_some(doc: &Document, want: &dyn Fn(usize) -> bool) -> Generate
             continue;
         }
         let tool = tool_for_cut(doc, op.tool as usize);
+        if doc.tools[op.tool as usize].own_feeds && tool.kind != crate::document::ToolType::Plasma {
+            // feeds the person typed are used as they are; say so when they are far outside what the bit can take
+            let a = assess(doc, &tool, tool.feed_xy, tool.feed_z, tool.rpm, cam::step_down(op.stepdown, &tool));
+            let w = format!("{}: {} {}", tool.name, a.message, cam::REPORT);
+            if a.level >= 2 && !g.warnings.contains(&w) {
+                g.warnings.push(w);
+            }
+        }
         let clear = (op.clear_tool >= 0 && (op.clear_tool as usize) < doc.tools.len()).then(|| tool_for_cut(doc, op.clear_tool as usize));
         let mut r = if op.kind == OpType::Imported {
             let mut paths = crate::gimport::section_toolpaths(&op.gcode, &op.name);

@@ -133,7 +133,31 @@ fn generators_match_cpp() {
         // inbox #264: C++'s short tour cut part of this pocket at full depth before its first pass (91 spots); passes
         // now keep their depth order, so the same moves come in another order and the G-code text differs
         let passes_in_order = name == "pocket_letters_eighth";
+        // inbox #279: a ramped cut along an open line never reached full depth over its last ramp (C++ too); one
+        // run back along the line at full depth now comes before the last lift. Compared without that run, and
+        // the G-code text is not compared.
+        let full_depth_run = name == "profile_open_on_ramp";
+        let (raw, r_cmp) = if full_depth_run {
+            let cpp_len: Vec<usize> = paths(&c["paths"]).iter().map(|p| p.moves.len()).collect();
+            let cut = |mut res: cam::CamResult| {
+                for (p, n) in res.paths.iter_mut().zip(&cpp_len) {
+                    let extra = p.moves.len() - n;
+                    let at = p.moves.len() - 1 - extra;
+                    let run: Vec<_> = p.moves.drain(at..at + extra).collect();
+                    assert!(extra > 0 && run.iter().all(|q| q.z.is_some_and(|z| (z + op.depth).abs() < 1e-9)), "the added run is at full depth");
+                    let (x, y) = (p.moves[at - 1].x, p.moves[at - 1].y); // the lift is now at the other end of the line
+                    let lift = p.moves.last_mut().unwrap();
+                    assert!(lift.kind == MoveType::Rapid && lift.x == run.last().unwrap().x && lift.y == run.last().unwrap().y);
+                    (lift.x, lift.y) = (x, y);
+                }
+                res
+            };
+            (cut(raw), cut(r.clone()))
+        } else {
+            (raw, r.clone())
+        };
         let checks = (|| {
+            let r = &r_cmp;
             let d_raw = check_result(&c["raw"], &c["raw_warnings"], &raw).map_err(|e| format!("raw: {e}"))?;
             let d = if passes_in_order {
                 let key = |t: &Toolpath| {
@@ -152,12 +176,12 @@ fn generators_match_cpp() {
                 std::mem::swap(&mut a[0].moves, &mut b[0].moves);
                 compare(&cpp, &r.paths).map_err(|e| format!("generate: {e}"))?
             } else {
-                check_result(&c["paths"], &c["warnings"], &r).map_err(|e| format!("generate: {e}"))?
+                check_result(&c["paths"], &c["warnings"], r).map_err(|e| format!("generate: {e}"))?
             };
             if strs(&c["safety"]) != cam::safety_issues(&ops, &tools, &gen, &m) {
                 return Err("safety lines differ".to_string());
             }
-            if !holes_first && !passes_in_order && strs(&c["taps"]) != taps {
+            if !holes_first && !passes_in_order && !full_depth_run && strs(&c["taps"]) != taps {
                 return Err("WinCNC output differs".to_string());
             }
             Ok((d_raw, d))

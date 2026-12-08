@@ -267,8 +267,13 @@ fn lengths(xy: &[Pt]) -> Vec<f64> {
 /// (a bit edited to 0, or a project file) meant ~2 billion passes: the app froze, the web build ran out of memory.
 pub fn step_down(op_stepdown: f64, tool: &Tool) -> f64 {
     let s = if op_stepdown > 0.0 { op_stepdown } else if tool.stepdown > 0.0 { tool.stepdown } else { tool.diameter / 2.0 };
-    if s.is_finite() { s.max(0.005) } else { 0.125 }
+    if s.is_finite() { s.max(MIN_PASS) } else { 0.125 }
 }
+
+/// The thinnest pass that is cut as typed (about 0.013 mm); thinner ones are raised to it with a warning.
+pub const MIN_PASS: f64 = 0.0005;
+/// Ends a warning about a setting that can't be cut as typed: the person may know better than we do.
+pub const REPORT: &str = "If you think this is a mistake, tell us with Help › Report a Bug.";
 
 fn passes_for(depth: f64, stepdown: f64) -> i32 {
     if !(stepdown > 0.0 && depth.is_finite()) {
@@ -407,6 +412,12 @@ fn cut_path(path: &[Pt], closed: bool, hole: bool, op: &Op, tool: &Tool, m: &Mat
     // tabs hold a part in a cut deeper than they are tall; in a shallower cut (engraving a line, a drag knife) they
     // would lift the bit above the surface and leave gaps
     let tabs = op.tabs && op.depth > op.tab_height + 1e-9;
+    if op.tabs && !tabs && op.tab_height > 0.0 {
+        let w = format!("{}: the tabs are taller than the cut is deep, so there are none. Make them lower or switch Tabs off. {REPORT}", op.name);
+        if !warn.contains(&w) {
+            warn.push(w);
+        }
+    }
     let by_hand: Vec<f64> = if tabs && op.tab_height > 0.0 && l > 0.0 { op.tab_points.iter().filter_map(|p| along(path, &lens, pt(p[0], p[1]), tool.diameter + 0.25)).collect() } else { Vec::new() };
     if !by_hand.is_empty() {
         spans = by_hand.iter().map(|&c| (c - w / 2.0, c + w / 2.0)).collect();
@@ -487,6 +498,19 @@ fn cut_path(path: &[Pt], closed: bool, hole: bool, op: &Op, tool: &Tool, m: &Mat
                 pts.push(P { xy: xy[0], z, s: s[0] + off, in_tab: false }); // plunge in place
             }
             lap(&mut pts, xy, &s, z, z, 0.0, off);
+        }
+        if op.entry == Entry::Ramp && !closed {
+            // the last pass only reaches full depth after its ramp: run back along the line at full depth, or that
+            // end of the cut stays shallow (a single pass left the whole ramp length too high)
+            let back = passes % 2 == 1;
+            let xy = if back { &rev } else { &fwd };
+            let mut s = lengths(xy);
+            if back {
+                for v in &mut s {
+                    *v = l - *v;
+                }
+            }
+            lap(&mut pts, xy, &s, -op.depth, -op.depth, 0.0, 0.0);
         }
     }
 
@@ -658,6 +682,7 @@ pub fn generate_profile(op: &Op, tool: &Tool, contours: &[Contour], m: &Material
     }
     let skin_op = Op { stepdown: op.depth, tabs: false, entry: Entry::Plunge, ..op.clone() };
     let held = Op { depth: op.depth - op.skin, tabs: false, ..op.clone() };
+    let whole = op; // open lines: there is no part for a skin to hold, they are cut to full depth
     let op = if skin { &held } else { op };
     let mut skin_path: Option<Toolpath> = None;
     let polys: Vec<PathD> = contours.iter().map(to_path).collect();
@@ -672,11 +697,15 @@ pub fn generate_profile(op: &Op, tool: &Tool, contours: &[Contour], m: &Material
         if poly.len() < 2 {
             continue;
         }
+        if op.allowance > 0.0 && (!c.closed || op.side == Side::On) && !res.warnings.iter().any(|w| w.contains("the separate last pass is left out")) {
+            // the last pass is a sideways allowance: a cut on the line has no side to leave it on
+            res.warnings.push(format!("{}: a cut on the line has no side to leave stock on, the separate last pass is left out. {REPORT}", op.name));
+        }
         if !c.closed {
             if op.side != Side::On {
                 res.warnings.push(format!("{}: open shape cut on-line", op.name));
             }
-            let tp = cut_path(&pts_of(&poly), false, false, op, tool, m, &mut res.warnings);
+            let tp = cut_path(&pts_of(&poly), false, false, whole, tool, m, &mut res.warnings);
             res.paths.push(tp);
             continue;
         }
@@ -2830,6 +2859,9 @@ pub fn generate(op: &Op, tool: &Tool, contours: &[Contour], m: &Material, clear_
             n += 1;
         }
     }
+    if op.stepdown > 0.0 && op.stepdown < MIN_PASS {
+        r.warnings.push(format!("{}: a pass depth this thin can't be cut, {MIN_PASS} in is used. {REPORT}", op.name));
+    }
     r
 }
 
@@ -3245,6 +3277,52 @@ pub fn tile_jobs(jobs: &[Job], along_x: bool, tile_len: f64, overlap: f64, board
 mod last_pass_tests {
     use super::*;
     use crate::geom::make_polyline;
+
+    /// inbox #279: a line cut on the line gets the passes its pass depth asks for, at full depth from end to end
+    #[test]
+    fn a_line_is_cut_to_full_depth_from_end_to_end_in_the_passes_asked_for() {
+        let line = [make_polyline(&[pt(0.0, 0.0), pt(4.0, 0.0)], false)];
+        let bit = Tool { kind: ToolType::VBit, diameter: 0.5, angle: 90.0, stepdown: 0.12, feed_xy: 60.0, feed_z: 20.0, ..Default::default() };
+        let m = Material::default();
+        // deepest Z reached at each end and in the middle
+        let floor = |tp: &Toolpath, x: f64| tp.moves.windows(2).filter(|w| w[1].kind == MoveType::Linear).filter(|w| { let (a, b) = (w[0].x.unwrap(), w[1].x.unwrap()); a.min(b) - 1e-9 <= x && x <= a.max(b) + 1e-9 }).map(|w| { let (a, b) = (w[0].x.unwrap(), w[1].x.unwrap()); let t = if (b - a).abs() < 1e-12 { 1.0 } else { (x - a) / (b - a) }; w[0].z.unwrap() + (w[1].z.unwrap() - w[0].z.unwrap()) * t }).fold(f64::MAX, f64::min);
+        for entry in [Entry::Plunge, Entry::Ramp, Entry::Spiral] {
+            for (stepdown, passes) in [(0.0, 1), (0.08, 1), (0.04, 2), (0.02, 4), (0.03, 3)] {
+                let op = Op { kind: OpType::Profile, name: "L".into(), side: Side::On, depth: 0.08, stepdown, entry, ramp_length: 1.0, tabs: true, tab_height: 0.125, ..Default::default() };
+                let res = generate_profile(&op, &bit, &line, &m);
+                // tabs taller than the cut can't be made: none, and it says so
+                assert!(res.warnings.len() == 1 && res.warnings[0].contains("tabs are taller than the cut") && res.paths.len() == 1, "{:?}", res.warnings);
+                let tp = &res.paths[0];
+                for x in [0.0, 0.3, 2.0, 3.7, 4.0] {
+                    assert!((floor(tp, x) + 0.08).abs() < 1e-9, "{entry:?} pass depth {stepdown}: only {:.4} deep at x = {x}", floor(tp, x));
+                }
+                assert!(tp.moves.iter().all(|q| q.z.unwrap() > -0.08 - 1e-9), "never deeper than the cut depth");
+                if entry != Entry::Ramp {
+                    let mut levels: Vec<f64> = tp.moves.iter().filter(|q| q.kind == MoveType::Linear).map(|q| (q.z.unwrap() * 1e6).round() / 1e6).collect();
+                    levels.dedup();
+                    assert_eq!(levels.len(), passes, "{entry:?} pass depth {stepdown}: {levels:?}");
+                    assert!(levels.windows(2).all(|w| (w[0] - w[1] - 0.08 / passes as f64).abs() < 1e-6), "even passes: {levels:?}");
+                }
+            }
+        }
+        // an onion skin holds parts: a line has none and is cut right through (it stopped a skin short)
+        let op = Op { kind: OpType::Profile, name: "L".into(), side: Side::On, depth: 0.08, stepdown: 0.04, skin: 0.02, ..Default::default() };
+        let res = generate_profile(&op, &bit, &line, &m);
+        assert!((floor(&res.paths[0], 2.0) + 0.08).abs() < 1e-9, "{}", floor(&res.paths[0], 2.0));
+        // a pass depth is cut as typed down to MIN_PASS; thinner is raised to it and says so
+        let thin = Op { kind: OpType::Profile, name: "L".into(), side: Side::On, depth: 0.01, stepdown: 0.002, ..Default::default() };
+        let res = generate(&thin, &bit, &line, &m, None);
+        let levels = res.paths[0].moves.iter().filter(|q| q.kind == MoveType::Linear).map(|q| (q.z.unwrap() * 1e6).round() as i64).collect::<std::collections::BTreeSet<_>>();
+        assert!(levels.len() == 5 && res.warnings.is_empty(), "0.002 in passes were raised to 0.005: {levels:?} {:?}", res.warnings);
+        let res = generate(&Op { stepdown: 0.0001, ..thin }, &bit, &line, &m, None);
+        assert!(res.warnings.iter().any(|w| w.contains("pass depth this thin")), "{:?}", res.warnings);
+        // a separate last pass is a sideways allowance: on the line it is left out, and the cut says so once
+        let two = [line[0].clone(), make_polyline(&[pt(0.0, 1.0), pt(4.0, 1.0)], false)];
+        let op = Op { kind: OpType::Profile, name: "L".into(), side: Side::On, depth: 0.08, stepdown: 0.04, allowance: 0.012, ..Default::default() };
+        let res = generate_profile(&op, &bit, &two, &m);
+        assert_eq!(res.warnings.iter().filter(|w| w.contains("separate last pass is left out")).count(), 1, "{:?}", res.warnings);
+        assert_eq!(res.paths.len(), 2);
+    }
 
     #[test]
     fn a_v_bit_pocket_is_an_engraving_fill_sized_by_the_cut_width() {

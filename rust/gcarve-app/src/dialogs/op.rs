@@ -522,7 +522,9 @@ impl OpDialog {
                         ui.label("");
                         ui.vertical(|ui| {
                             ui.set_width(wide);
-                            tool_advice_ui(ui, doc, self.op.tool as usize, wide);
+                            // a pass depth typed above is what the bit will take: show and judge that, not the bit's
+                            let pass = if !is_drill && !v_like && !is_relief { self.f.get_or("stepdown", doc, self.op.stepdown).max(0.0) } else { 0.0 };
+                            tool_advice_ui(ui, doc, self.op.tool as usize, wide, pass);
                         });
                         ui.end_row();
                     }
@@ -1199,6 +1201,18 @@ mod tests {
         let mut p = new_op(&doc, OpType::Pocket, &[1]);
         p.offset = 0.02;
         assert_eq!(OpDialog::from_op(&doc, p, Some(0), &[1]).apply(&doc).offset, 0.0);
+    }
+
+    /// inbox #279: with a pass depth typed in the toolpath, the feeds line under the bit shows that pass, not the
+    /// bit's suggested one (it read as "my pass depth is ignored")
+    #[test]
+    fn the_feeds_line_shows_the_toolpaths_own_pass_depth() {
+        let doc = Document::default();
+        let op = new_op(&doc, OpType::Profile, &[1]);
+        let i = op.tool as usize;
+        let bits = crate::dialogs::tool_advice_at(&doc, i, 0.0).unwrap().0.stepdown;
+        let own = crate::dialogs::tool_advice_at(&doc, i, bits / 4.0).unwrap().0.stepdown;
+        assert!(bits > 0.0 && (own - bits / 4.0).abs() < 1e-9, "{bits} {own}");
     }
 
     #[test]
