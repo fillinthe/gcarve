@@ -12,6 +12,7 @@ pub mod i18n;
 pub mod icons;
 pub mod nav;
 pub mod palette;
+pub mod rail;
 pub mod recover;
 pub mod shot;
 pub mod spacemouse;

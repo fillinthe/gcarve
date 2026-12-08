@@ -1226,6 +1226,7 @@ impl App {
             }
             ("fold", "right") => self.right_open = false,
             ("rail", "fold") => self.left_open = false,
+            ("rail", "labels") => gcarve_ui::rail::set_labels(!gcarve_ui::rail::labels()),
             ("rail", wide @ ("wide" | "narrow")) => {
                 self.shell.rail_wide = wide == "wide";
                 crate::store::save("rail-wide", if self.shell.rail_wide { "1" } else { "0" });
@@ -2043,7 +2044,7 @@ impl eframe::App for App {
 
         let sel = self.canvas.selection_count();
         if self.left_open {
-            egui::Panel::left("rail").resizable(false).exact_size(if self.shell.rail_wide { 156.0 } else { 82.0 }).frame(egui::Frame::new().fill(theme::panel()).inner_margin(egui::Margin { left: 4, right: 5, top: 4, bottom: 4 })).show(ui, |ui| {
+            egui::Panel::left("rail").resizable(false).exact_size(gcarve_ui::rail::width(if self.shell.rail_wide { 2 } else { 1 })).frame(egui::Frame::new().fill(theme::panel()).inner_margin(gcarve_ui::rail::MARGIN)).show(ui, |ui| {
                 let tool = self.canvas.tool;
                 let paths = self.canvas.show_paths;
                 shell::rail(ui, &mut self.shell, self.mode, tool_id(tool), sel, paths);

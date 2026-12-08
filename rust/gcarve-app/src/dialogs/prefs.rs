@@ -408,6 +408,7 @@ impl Prefs {
                 });
                 note(ui, i18n::t("Menus, dialogs, messages and tips."));
             });
+            gcarve_ui::rail::labels_checkbox(ui);
             if crate::theme::look_picker(ui) {
                 // the stock background goes with the look; one the user picked stays
                 let (dark, light) = (BACKGROUNDS[0].0, BACKGROUNDS[4].0);

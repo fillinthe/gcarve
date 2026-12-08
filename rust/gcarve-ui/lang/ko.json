@@ -2898,5 +2898,7 @@
 "Any angle": "모든 각도",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "제조사 없음. 이송 속도는 보드에 맞게 제안됩니다. 모든 값은 공구 라이브러리에서 바꿀 수 있습니다.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "종류와 크기를 고른 다음 일반 비트나 제조사의 정확한 비트를 추가하세요 (Whiteside, Amana, SpeTool, Onsrud 등)",
-"Saving… GCarve closes when it is done": "저장 중… 완료되면 GCarve가 종료됩니다"
+"Saving… GCarve closes when it is done": "저장 중… 완료되면 GCarve가 종료됩니다",
+"Show names under the tools": "도구 아래에 이름 표시",
+"Names Under the Tools": "도구 아래 이름"
 }

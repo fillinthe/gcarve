@@ -450,18 +450,19 @@ pub fn folded(ui: &mut egui::Ui, left: bool, what: &str, key: &str) -> bool {
 /// a rail button: id, icon, name, tip, tint, accent, enabled, active
 type RailItem<'a> = (&'a str, &'a str, String, String, Color32, Color32, bool, bool);
 
-/// ModeRail.qml: 82 px, the tools of the current mode with labels under the icons
+/// The tools of the current mode: icons packed close, or with their names under them (`gcarve_ui::rail`)
 pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: usize, paths_on: bool) {
     ui.spacing_mut().item_spacing = egui::vec2(0.0, 1.0);
-    let w = 73.0;
+    // icons only: the two small buttons of the top row have to fit one icon's width
+    let top_pad = if gcarve_ui::rail::labels() { 3.0 } else { 1.0 };
     // same control and place as the side panel's: top row, on the edge facing the canvas.
     // « = one column back from two, else fold away; » = two columns
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-        if !sh.rail_wide && IconButton::new("chevron-right").size(14.0).padding(3.0).tip(i18n::t("Two columns of tools")).show(ui).clicked() {
+        if !sh.rail_wide && IconButton::new("chevron-right").size(14.0).padding(top_pad).tip(i18n::t("Two columns of tools")).show(ui).clicked() {
             sh.push("rail:wide");
         }
         if sh.rail_wide {
-            if IconButton::new("chevron-left").size(14.0).padding(3.0).tip(i18n::t("One column of tools")).show(ui).clicked() {
+            if IconButton::new("chevron-left").size(14.0).padding(top_pad).tip(i18n::t("One column of tools")).show(ui).clicked() {
                 sh.push("rail:narrow");
             }
         } else if collapse_button(ui, true, true, i18n::t("the tool rail"), "") {
@@ -469,7 +470,7 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
         }
     });
     let item = |ui: &mut egui::Ui, sh: &mut Shell, id: &str, icon: &str, name: &str, tip: &str, tint: Color32, accent: Color32, on: bool, active: bool| {
-        if ui.add_enabled_ui(on, |ui| IconButton::new(icon).text(name).tip(tip).label_below().tint(tint).accent(accent).active(active).width(w).show(ui)).inner.clicked() {
+        if ui.add_enabled_ui(on, |ui| gcarve_ui::rail::button(icon, name, tip).tint(tint).accent(accent).active(active).show(ui)).inner.clicked() {
             sh.push(id);
         }
     };
@@ -490,7 +491,7 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
             all.push(("nest", "nest", i18n::t("Nest").into(), i18n::t("Pack the selected parts onto the board").into(), theme::tool_file(), theme::tool_file(), sel > 0, false));
             for row in all.chunks(cols) {
                 ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 1.0;
+                    ui.spacing_mut().item_spacing.x = gcarve_ui::rail::GAP;
                     for (id, icon, name, tip, tint, accent, on, active) in row {
                         item(ui, sh, id, icon, name, tip, *tint, *accent, *on, *active);
                     }
@@ -1029,6 +1030,7 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
             s.item(i18n::t("Command Palette…"), "⌘K", true, "palette");
             s.check(i18n::t("Side Panel"), "⇧⌘P", true, panel_open, "panels");
             s.check(i18n::t("Tool Rail"), "", true, rail_open, "rail:toggle");
+            s.check(i18n::t("Names Under the Tools"), "", rail_open, gcarve_ui::rail::labels(), "rail:labels");
             s.check(i18n::t("Start Card"), "", true, m.start_card, "startcard");
             s.item(i18n::t("Reset Layout"), "", true, "resetlayout");
             s.item(i18n::t("Actual Size (100%)"), "⌘2", true, "zoom:100");

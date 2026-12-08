@@ -2898,5 +2898,7 @@
 "Any angle": "すべての角度",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "メーカーなし。送り速度は材料に合わせて提案されます。数値はツールライブラリで変更できます。",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "種類とサイズを選び、汎用ビットまたはメーカーのビットを追加します (Whiteside, Amana, SpeTool, Onsrud など)",
-"Saving… GCarve closes when it is done": "保存中… 完了すると GCarve は終了します"
+"Saving… GCarve closes when it is done": "保存中… 完了すると GCarve は終了します",
+"Show names under the tools": "ツールの下に名前を表示",
+"Names Under the Tools": "ツールの下に名前"
 }

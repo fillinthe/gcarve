@@ -2898,5 +2898,7 @@
 "Any angle": "Herhangi bir açı",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Üretici yok. İlerlemeler levhanıza göre önerilir; her sayıyı Takım Kitaplığında değiştirebilirsiniz.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Türü ve boyutu seçin, ardından sade bir uç veya bir üreticinin tam ucunu ekleyin (Whiteside, Amana, SpeTool, Onsrud ve diğerleri)",
-"Saving… GCarve closes when it is done": "Kaydediliyor… GCarve bitince kapanacak"
+"Saving… GCarve closes when it is done": "Kaydediliyor… GCarve bitince kapanacak",
+"Show names under the tools": "Araçların altında adları göster",
+"Names Under the Tools": "Araçların Altında Adlar"
 }

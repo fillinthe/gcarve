@@ -2,6 +2,12 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.57 (2026-12-08)
+
+Changed
+- The tool rail at the left shows icons only, packed close: it takes about half the width it did (one column or two), so the drawing gets more room. The icons keep their size. A tool's name shows when the pointer rests on it.
+- To get the names back under the icons: Preferences › Show names under the tools, or View › Names Under the Tools.
+
 ## 0.1.56 (2026-12-08)
 
 New

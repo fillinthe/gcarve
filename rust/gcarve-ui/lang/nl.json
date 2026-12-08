@@ -2898,5 +2898,7 @@
 "Any angle": "Elke hoek",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Geen fabrikant. Voedingen worden voorgesteld voor je plaat; pas elk getal aan in de gereedschapsbibliotheek.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Kies het soort en de maat en voeg een gewone frees toe of de exacte van een fabrikant (Whiteside, Amana, SpeTool, Onsrud en meer)",
-"Saving… GCarve closes when it is done": "Opslaan… GCarve sluit zodra het klaar is"
+"Saving… GCarve closes when it is done": "Opslaan… GCarve sluit zodra het klaar is",
+"Show names under the tools": "Namen onder de gereedschappen tonen",
+"Names Under the Tools": "Namen onder de gereedschappen"
 }

@@ -2898,5 +2898,7 @@
 "Any angle": "Qualsiasi angolo",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Nessun produttore. Gli avanzamenti sono suggeriti per il tuo pannello; cambia qualsiasi valore nella libreria utensili.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Scegli il tipo e la misura, poi aggiungi una fresa generica o quella esatta di un produttore (Whiteside, Amana, SpeTool, Onsrud e altri)",
-"Saving… GCarve closes when it is done": "Salvataggio… GCarve si chiuderà al termine"
+"Saving… GCarve closes when it is done": "Salvataggio… GCarve si chiuderà al termine",
+"Show names under the tools": "Mostra i nomi sotto gli strumenti",
+"Names Under the Tools": "Nomi sotto gli strumenti"
 }

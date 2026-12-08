@@ -48,6 +48,8 @@ pub struct IconButton<'a> {
     padding: f32,
     font: f32,
     label_below: bool,
+    /// the text names the button (tooltip, screen readers) but is not drawn
+    icon_only: bool,
     primary: bool,
     active: bool,
     tint: Option<Color32>,
@@ -57,7 +59,7 @@ pub struct IconButton<'a> {
 
 impl<'a> IconButton<'a> {
     pub fn new(icon: &'a str) -> Self {
-        IconButton { icon, text: "", tip: "", size: 18.0, padding: 5.0, font: 12.0, label_below: false, primary: false, active: false, tint: None, accent: theme::accent(), width: None }
+        IconButton { icon, text: "", tip: "", size: 18.0, padding: 5.0, font: 12.0, label_below: false, icon_only: false, primary: false, active: false, tint: None, accent: theme::accent(), width: None }
     }
     pub fn text(mut self, t: &'a str) -> Self {
         self.text = t;
@@ -88,6 +90,11 @@ impl<'a> IconButton<'a> {
         self.padding = 6.0;
         self
     }
+    /// keep the text as the button's name (first line of the tooltip, screen readers) without drawing it
+    pub fn icon_only(mut self) -> Self {
+        self.icon_only = true;
+        self
+    }
     pub fn primary(mut self, on: bool) -> Self {
         self.primary = on;
         self
@@ -115,7 +122,7 @@ impl<'a> IconButton<'a> {
     pub fn show(self, ui: &mut egui::Ui) -> egui::Response {
         let enabled = ui.is_enabled();
         let text_col = if !enabled { theme::text_disabled() } else if self.primary { Color32::WHITE } else if self.active { theme::text() } else { theme::text_dim() };
-        let galley = (!self.text.is_empty()).then(|| ui.painter().layout_no_wrap(self.text.to_owned(), theme::font(self.font), text_col));
+        let galley = (!self.text.is_empty() && !self.icon_only).then(|| ui.painter().layout_no_wrap(self.text.to_owned(), theme::font(self.font), text_col));
         let (tw, th) = galley.as_ref().map(|g| (g.size().x, g.size().y)).unwrap_or((0.0, 0.0));
         let pad = self.padding;
         let inner = if galley.is_none() {
@@ -130,7 +137,14 @@ impl<'a> IconButton<'a> {
             want.x = w;
         }
         let (rect, resp) = ui.allocate_exact_size(want, Sense::click());
-        let resp = if self.tip.is_empty() { resp } else { resp.tip(self.tip) };
+        // without its text drawn, the name leads the tooltip (unless the tooltip already starts with it)
+        let resp = if self.icon_only && !self.text.is_empty() && !self.tip.starts_with(self.text) {
+            resp.tip(if self.tip.is_empty() { self.text.to_string() } else { format!("{}\n{}", self.text, self.tip) })
+        } else if self.tip.is_empty() {
+            resp
+        } else {
+            resp.tip(self.tip)
+        };
         // screen readers (and the UI tests): the text, else the tooltip without its shortcut, else the icon's name
         let label = [self.text, self.tip.split(" (").next().unwrap_or(""), self.icon].into_iter().find(|t| !t.is_empty()).unwrap_or("");
         resp.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, enabled, self.active, label));

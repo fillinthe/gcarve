@@ -2898,5 +2898,7 @@
 "Any angle": "Tout angle",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Sans fabricant. Les avances sont proposées pour votre panneau ; modifiez n’importe quelle valeur dans la bibliothèque d’outils.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Choisissez le type et la taille, puis ajoutez une fraise générique ou celle d’un fabricant (Whiteside, Amana, SpeTool, Onsrud et d’autres)",
-"Saving… GCarve closes when it is done": "Enregistrement… GCarve se fermera une fois terminé"
+"Saving… GCarve closes when it is done": "Enregistrement… GCarve se fermera une fois terminé",
+"Show names under the tools": "Afficher les noms sous les outils",
+"Names Under the Tools": "Noms sous les outils"
 }

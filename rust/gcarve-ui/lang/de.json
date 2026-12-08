@@ -2898,5 +2898,7 @@
 "Any angle": "Beliebiger Winkel",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Kein Hersteller. Vorschübe werden für Ihre Platte vorgeschlagen; jede Zahl lässt sich in der Werkzeugbibliothek ändern.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Art und Größe wählen, dann einen einfachen Fräser oder den genauen eines Herstellers hinzufügen (Whiteside, Amana, SpeTool, Onsrud und mehr)",
-"Saving… GCarve closes when it is done": "Wird gespeichert… GCarve schließt, sobald es fertig ist"
+"Saving… GCarve closes when it is done": "Wird gespeichert… GCarve schließt, sobald es fertig ist",
+"Show names under the tools": "Namen unter den Werkzeugen anzeigen",
+"Names Under the Tools": "Namen unter den Werkzeugen"
 }

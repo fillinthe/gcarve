@@ -2898,5 +2898,7 @@
 "Any angle": "Dowolny kąt",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "Bez producenta. Posuwy są proponowane dla Twojej płyty; każdą liczbę zmienisz w bibliotece narzędzi.",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "Wybierz rodzaj i rozmiar, a potem dodaj zwykły frez albo dokładny frez producenta (Whiteside, Amana, SpeTool, Onsrud i inni)",
-"Saving… GCarve closes when it is done": "Zapisywanie… GCarve zamknie się po zakończeniu"
+"Saving… GCarve closes when it is done": "Zapisywanie… GCarve zamknie się po zakończeniu",
+"Show names under the tools": "Pokaż nazwy pod narzędziami",
+"Names Under the Tools": "Nazwy pod narzędziami"
 }

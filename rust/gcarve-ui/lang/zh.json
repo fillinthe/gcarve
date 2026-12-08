@@ -2898,5 +2898,7 @@
 "Any angle": "任意角度",
 "No maker. Feeds are suggested for your board; change any number in the Tool Library.": "无厂商。进给按您的板材给出建议；可在刀具库中修改任何数值。",
 "Pick the kind and the size, then add a plain bit or a maker's exact one (Whiteside, Amana, SpeTool, Onsrud and more)": "选择种类和尺寸，然后添加通用刀具或厂商的具体刀具 (Whiteside, Amana, SpeTool, Onsrud 等)",
-"Saving… GCarve closes when it is done": "正在保存… 完成后 GCarve 将关闭"
+"Saving… GCarve closes when it is done": "正在保存… 完成后 GCarve 将关闭",
+"Show names under the tools": "在工具下方显示名称",
+"Names Under the Tools": "工具下方的名称"
 }
