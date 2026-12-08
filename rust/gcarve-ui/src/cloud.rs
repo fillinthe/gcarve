@@ -238,6 +238,11 @@ impl Cloud {
     pub fn grace_days_left(&self) -> i64 {
         grace_days_left(verified_at(), now())
     }
+    /// A signed-in account on a paid plan (Pro, which founders hold; staff count too): never asked to donate
+    /// (owner 2026-12-08), in any of the apps.
+    pub fn paying(&self) -> bool {
+        self.signed_in() && self.ent.plan == "pro"
+    }
     /// the plan includes the desktop app (server entitlement), or the account is an admin
     pub fn desktop_allowed(&self) -> bool {
         self.ent.desktop || self.user.as_ref().is_some_and(|u| u.role == "admin" || u.role == "superadmin")

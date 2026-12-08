@@ -256,7 +256,8 @@ fn properties(ui: &mut egui::Ui, sh: &mut Shell, canvas: &mut Canvas) {
         });
     }
     if sel > 0 {
-        ui.horizontal(|ui| {
+        // wraps in a narrow panel: this row is the widest in Properties
+        ui.horizontal_wrapped(|ui| {
             theme::checkbox(ui, &mut sh.lock_aspect, i18n::t("Keep proportions")).tip(i18n::t("Changing W also scales H (and the reverse)"));
             ui.add_space(8.0);
             ui.label(RichText::new(i18n::t("Grows from")).color(theme::text_dim())).on_hover_text(i18n::t("Where a size change holds still: type a new W or H, or change a variable, and the shape grows away from this point. X and Y are read at this point too."));

@@ -389,7 +389,7 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
                     sh.push("export");
                 }
                 ui.add_space(6.0);
-                if !phone && donate_shown() {
+                if !phone && donate_shown() && !paying() {
                     let r = IconButton::new("heart").tint(theme::text_dim()).tip(i18n::t("Support GCarve: donate (opens gcarve.app). Right-click to hide this button.")).show(ui);
                     if r.clicked() {
                         sh.push("donate");
@@ -1062,7 +1062,9 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
             });
         });
         top(i18n::t("Help"), &mut |s| {
-            s.item(i18n::t("♥ Donate to GCarve…"), "", true, "donate");
+            if !paying() {
+                s.item(i18n::t("♥ Donate to GCarve…"), "", true, "donate");
+            }
             if m.signed_in {
                 s.item(i18n::t("Dashboard (account, requests)…"), "", true, "manage");
             } else {
@@ -1157,6 +1159,18 @@ pub fn menu_bar(ui: &mut egui::Ui, sh: &mut Shell, canvas: &Canvas, m: &MenuInfo
     }
 }
 
+
+/// Paying members and founders are never shown Donate (owner 2026-12-08): the app sets this each frame from
+/// `Cloud::paying`; the heart, the Help menu item and the Preferences switch all ask it.
+static PAYING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn paying() -> bool {
+    PAYING.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+pub fn set_paying(on: bool) {
+    PAYING.store(on, std::sync::atomic::Ordering::Relaxed);
+}
 
 /// The Donate heart in the mode bar: people can hide it (right-click, or Preferences); store key `donate-hidden`.
 static DONATE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0); // 0 = not read yet, 1 shown, 2 hidden

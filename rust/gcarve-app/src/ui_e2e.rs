@@ -1222,3 +1222,35 @@ fn tabs_on_a_real_model_are_dragged_added_and_removed() {
     eprintln!("tabs left standing in the G-code path: {over} of {}", cut.tab_points.len());
     assert_eq!(over, cut.tab_points.len(), "the cut lifts over every tab");
 }
+
+/// inbox #285: with a vector picked, the Properties panel keeps its width while the pointer moves, also when it
+/// was dragged narrower than what Properties shows for a selection (the panel grew until it covered the drawing)
+#[test]
+fn the_properties_panel_keeps_its_width_while_the_pointer_moves() {
+    let svg = "<svg width=\"400\" height=\"400\"><circle cx=\"200\" cy=\"200\" r=\"100\"/></svg>";
+    for narrow in [false, true] {
+        let mut h = harness(false);
+        h.state_mut().test_open("a.svg", svg.as_bytes());
+        h.run_steps(3);
+        if narrow {
+            let x = h.state_mut().test_canvas_rect().right();
+            h.drag_at(egui::pos2(x + 1.0, 500.0));
+            h.run_steps(2);
+            h.hover_at(egui::pos2(x + 200.0, 500.0));
+            h.run_steps(2);
+            h.drop_at(egui::pos2(x + 200.0, 500.0));
+            h.run_steps(4);
+        }
+        let empty = h.state_mut().test_canvas_rect().width();
+        h.state_mut().test_push("selectall");
+        h.run_steps(6);
+        assert!(nodes(&h).iter().any(|n| n.label == "Diameter"), "the circle is picked");
+        for i in 0..60 {
+            h.hover_at(egui::pos2(200.0 + (i % 7) as f32 * 9.0, 200.0 + (i % 5) as f32 * 7.0));
+            h.run_steps(1);
+        }
+        let picked = h.state_mut().test_canvas_rect().width();
+        assert!((empty - picked).abs() < 0.5, "narrow {narrow}: the drawing area went from {empty} to {picked} px wide");
+        assert!(!narrow || empty > 1100.0, "the panel can be dragged narrow: {empty}");
+    }
+}

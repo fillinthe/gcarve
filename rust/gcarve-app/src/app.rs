@@ -394,6 +394,7 @@ impl App {
     /// Every frame: the current canvas takes the snap / grid settings; a change is saved, pushed to the account
     /// 1.5 s after the last edit (Qt prefsPush), and an empty untouched tab takes new board defaults at once.
     fn sync_prefs(&mut self, ctx: &egui::Context) {
+        shell::set_paying(self.cloud.paying());
         if theme::follow_system(ctx) {
             self.cam.prefs.apply(ctx, self.shot);
         }
@@ -2065,8 +2066,15 @@ impl eframe::App for App {
                 ui.allocate_space(ui.available_size());
             });
         } else if self.right_open {
-            egui::Panel::right("inspector").default_size(310.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
-                inspector::inspector(ui, &mut self.shell, &mut self.canvas, self.gen.as_ref());
+            egui::Panel::right("inspector").default_size(310.0).size_range(236.0..=640.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
+                // The panel keeps the width it has (its edge drags): what it shows is laid out in that width and
+                // clipped to it, never pushing the panel wider. Inbox #285: with a vector picked, Properties was
+                // wider than the panel, and the panel grew with every frame until it covered the drawing.
+                let rect = ui.available_rect_before_wrap();
+                let mut body = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+                body.set_clip_rect(rect.intersect(ui.clip_rect()));
+                inspector::inspector(&mut body, &mut self.shell, &mut self.canvas, self.gen.as_ref());
+                ui.allocate_rect(rect, egui::Sense::hover());
             });
         } else {
             egui::Panel::right("inspector-folded").resizable(false).exact_size(18.0).frame(egui::Frame::new().fill(theme::panel())).show(ui, |ui| {
@@ -3250,6 +3258,11 @@ impl App {
 
     pub(crate) fn test_design3d(&self) -> bool {
         self.shell.design3d
+    }
+    /// where the drawing area is on screen (layout tests)
+    #[cfg(test)]
+    pub(crate) fn test_canvas_rect(&self) -> egui::Rect {
+        self.shell.canvas_rect
     }
     pub(crate) fn test_doc(&self) -> gcarve_core::document::Document {
         self.canvas.doc.clone()

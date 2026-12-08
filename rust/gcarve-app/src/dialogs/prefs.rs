@@ -430,7 +430,7 @@ impl Prefs {
                 }
             });
             let mut donate = crate::shell::donate_shown();
-            if crate::widgets::switch(ui, &mut donate, i18n::t("Show the Donate button")).changed() {
+            if !crate::shell::paying() && crate::widgets::switch(ui, &mut donate, i18n::t("Show the Donate button")).changed() {
                 crate::shell::set_donate_shown(donate);
             }
             // owner 2026-11-20 / 22: on by default, one switch for usage and problem reports, with delete + privacy links

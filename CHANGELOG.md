@@ -2,6 +2,14 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.58 (2026-12-08)
+
+Fixes
+- The side panel keeps its width. With a vector selected, the Properties tab could be wider than the panel, and the panel then grew a little with every movement of the pointer until it covered the drawing. What the panel shows is now fitted to the panel, and its widest row wraps. Drag the panel's edge to make it wider or narrower.
+
+Changed
+- Signed-in Pro members and founders no longer see the Donate button, the Help menu's Donate item or the Donate setting.
+
 ## 0.1.57 (2026-12-08)
 
 Changed
