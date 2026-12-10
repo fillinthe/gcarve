@@ -3086,5 +3086,8 @@
 "Reset Layout": "Indeling herstellen",
 "3D View of the Models": "3D-weergave van de modellen",
 "Install update downloads it, installs it and restarts {app}. Your projects and settings stay.": "Update installeren downloadt hem, installeert hem en start {app} opnieuw. Je projecten en instellingen blijven.",
-"{app} {v} is installed. Restart to use it.": "{app} {v} is geïnstalleerd. Start opnieuw om hem te gebruiken."
+"{app} {v} is installed. Restart to use it.": "{app} {v} is geïnstalleerd. Start opnieuw om hem te gebruiken.",
+"{app} could not open its window.": "{app} kon zijn venster niet openen.",
+"This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Meestal ontbreekt het grafische stuurprogramma of is het te oud ({app} heeft OpenGL 2 nodig). Werk het grafische stuurprogramma bij of gebruik {app} in je browser. Blijft het gebeuren, stuur ons dan deze melding:",
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} is onverwacht gestopt. Start het opnieuw; dan biedt het aan ons een rapport te sturen."
 }

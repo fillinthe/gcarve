@@ -2,11 +2,11 @@
 
 **Free CNC design and toolpath software for Mac, Windows and Linux.** A VCarve alternative: draw or import, make toolpaths, watch the cut in 3D, export safe G-code.
 
-[![Latest release](https://img.shields.io/github/v/release/fillinthe/gcarve?label=download&color=1a73e8)](https://github.com/fillinthe/gcarve/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/fillinthe/gcarve/total?color=1a73e8)](https://github.com/fillinthe/gcarve/releases)
+[![Latest release](https://img.shields.io/github/v/release/gworkshopapps/gcarve?label=download&color=1a73e8)](https://github.com/gworkshopapps/gcarve/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/gworkshopapps/gcarve/total?color=1a73e8)](https://github.com/gworkshopapps/gcarve/releases)
 [![Web app](https://img.shields.io/badge/try%20it-gcarve.app-f39c12)](https://gcarve.app/app/)
 
-[**Download**](https://github.com/fillinthe/gcarve/releases/latest) · [Use it online](https://gcarve.app/app/) · [Website](https://gcarve.app) · [Guides](https://gcarve.app/#guides) · [What's new](https://gcarve.app/changelog/) · [Support](https://gcarve.app/support/)
+[**Download**](https://github.com/gworkshopapps/gcarve/releases/latest) · [Use it online](https://gcarve.app/app/) · [Website](https://gcarve.app) · [Guides](https://gcarve.app/#guides) · [What's new](https://gcarve.app/changelog/) · [Support](https://gcarve.app/support/)
 
 ![GCarve](docs/screenshot.png)
 

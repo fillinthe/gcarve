@@ -237,7 +237,7 @@ impl App {
         let shot = std::env::var("GCARVE_SHOT").is_ok();
         let ui_state = if shot { UiState::default() } else { UiState::load() }; // screenshots use the stock layout (Qt: temp settings)
         let prefs = if shot { dialogs::prefs::Prefs { canvas_color: if theme::is_light() { 0xc8c8c8 } else { 0x262626 }, ..Default::default() } } else { dialogs::prefs::Prefs::load() }; // screenshots: stock settings (Qt: temp settings)
-        gcarve_ui::help::init("fillinthe/gcarve", env!("CARGO_PKG_VERSION"));
+        gcarve_ui::help::init("gworkshopapps/gcarve", env!("CARGO_PKG_VERSION"));
         gcarve_ui::help::offer_crash_reports(); // "it stopped last time: tell us?" (crash.txt from the panic hooks)
         gcarve_ui::cloud::set_reports(crate::store::load("reports-off").as_deref() != Some("1")); // Preferences › Send problem reports
         gcarve_ui::help::set_download_page("https://gcarve.app/download/");

@@ -3086,5 +3086,8 @@
 "Reset Layout": "Düzeni Sıfırla",
 "3D View of the Models": "Modellerin 3D Görünümü",
 "Install update downloads it, installs it and restarts {app}. Your projects and settings stay.": "Güncellemeyi yükle, onu indirir, yükler ve {app} uygulamasını yeniden başlatır. Projeleriniz ve ayarlarınız kalır.",
-"{app} {v} is installed. Restart to use it.": "{app} {v} yüklendi. Kullanmak için yeniden başlatın."
+"{app} {v} is installed. Restart to use it.": "{app} {v} yüklendi. Kullanmak için yeniden başlatın.",
+"{app} could not open its window.": "{app} penceresini açamadı.",
+"This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Bu genellikle ekran kartı sürücüsünün eksik veya çok eski olduğu anlamına gelir ({app} için OpenGL 2 gerekir). Ekran kartı sürücüsünü güncelleyin veya {app} uygulamasını tarayıcınızda kullanın. Sorun sürerse bize şu iletiyi gönderin:",
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} beklenmedik şekilde durdu. Yeniden başlatın; bize bir rapor göndermeyi önerecektir."
 }

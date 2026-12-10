@@ -226,6 +226,48 @@ fn update_now(ctx: &egui::Context) {
     });
 }
 
+/// A message in a plain system box, for when there is no window of ours to say it in (Windows: a GUI program has no
+/// console, so a start that fails would otherwise just do nothing; elsewhere it goes to the terminal). Never shown
+/// in automated runs (`store::frozen`, screenshots).
+#[cfg(not(target_arch = "wasm32"))]
+pub fn system_message(text: &str) {
+    eprintln!("{text}");
+    #[cfg(windows)]
+    if !(crate::store::frozen() || std::env::var_os("GCARVE_SHOT").is_some() || std::env::var_os("GCARVE_NO_BOX").is_some()) {
+        #[link(name = "user32")]
+        extern "system" {
+            fn MessageBoxW(hwnd: *mut core::ffi::c_void, text: *const u16, caption: *const u16, kind: u32) -> i32;
+        }
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let (t, c) = (wide(text), wide(&crate::store::app()));
+        // MB_OK | MB_ICONERROR | MB_SETFOREGROUND
+        unsafe { MessageBoxW(std::ptr::null_mut(), t.as_ptr(), c.as_ptr(), 0x10 | 0x10000) };
+    }
+}
+
+/// The window could not be opened (`eframe::run_native` came back with an error): say so and why, keep the error
+/// in the config folder (`start-error.txt`) for a support mail. Shared by the apps' `main`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn start_failed(error: &str) {
+    crate::store::save("start-error.txt", &format!("v{} {}: {error}", version(), std::env::consts::OS));
+    i18n::init(); // the app sets the language once its window is up: not yet here
+    let app = crate::store::app();
+    system_message(&format!(
+        "{}\n\n{}\n\n{}",
+        i18n::tf("{app} could not open its window.", &[("app", &app)]),
+        i18n::tf("This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:", &[("app", &app)]),
+        error
+    ));
+}
+
+/// The program is going down on an error (the panic hook): on Windows the window just vanishes, so say what happened.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn stopped() {
+    if cfg!(windows) {
+        system_message(&i18n::tf("{app} stopped unexpectedly. Start it again and it will offer to send us a report.", &[("app", &crate::store::app())]));
+    }
+}
+
 /// The dialogs behind the three Help items.
 #[derive(Default)]
 pub struct Help {
@@ -485,15 +527,46 @@ impl Help {
 
 #[cfg(test)]
 mod tests {
+    /// A repository moved on GitHub answers its old addresses with a 301, then GitHub's usual 302 to the file. The
+    /// two requests of the updater (the release check and the download, both `ehttp` gets with our User-Agent, as
+    /// in `check` and `update_now`) must still get the JSON and the file, and what they read from the answer must
+    /// pass the same filters. Needs the network: `cargo test -p gcarve-ui moved_repository -- --ignored --nocapture`
+    /// (GCARVE_MOVED_API / GCARVE_MOVED_ZIP override the pilot repository's addresses).
+    #[test]
+    #[ignore]
+    fn a_moved_repositorys_redirects_are_followed() {
+        let get = |url: &str| {
+            let mut req = ehttp::Request::get(url);
+            req.headers.insert("User-Agent", crate::i18n::t("GCarve"));
+            ehttp::fetch_blocking(&req).expect("an answer")
+        };
+        // (the pilot's one release is a pre-release, so /releases, an array, stands in for /releases/latest)
+        let api = std::env::var("GCARVE_MOVED_API").unwrap_or("https://api.github.com/repos/fillinthe/unreal-videoshare/releases".into());
+        let r = get(&api);
+        let j: serde_json::Value = serde_json::from_slice(&r.bytes).expect("JSON");
+        let j = if j.is_array() { j[0].clone() } else { j };
+        println!("release check {api}: status {} ended at {} tag {} html_url {}", r.status, r.url, j["tag_name"], j["html_url"]);
+        assert!(r.ok && j["tag_name"].as_str().is_some_and(|t| t.len() <= 20) && j["html_url"].as_str().is_some_and(|u| u.starts_with("https://github.com/")));
+        let asset = super::pick_asset(&j, ".zip").expect("the release's file passes the github.com filter");
+        println!("asset the release names: {asset}");
+        // the old address of the file, as an app that learned it before the move would ask for it
+        let zip = std::env::var("GCARVE_MOVED_ZIP").unwrap_or("https://github.com/fillinthe/unreal-videoshare/releases/download/v0.2.0/VideoShare-0.2.0.zip".into());
+        for url in [zip, asset] {
+            let r = get(&url);
+            println!("download {url}: status {} ok {} {} bytes, ended at {}", r.status, r.ok, r.bytes.len(), r.url);
+            assert!(r.ok && r.bytes.len() > 1000 && r.bytes.starts_with(b"PK"), "a zip came back");
+        }
+    }
+
     /// `cargo test -p gcarve-ui live_update -- --ignored`: a 0.1.0 build must see the real newest release.
     #[test]
     #[ignore]
     fn live_update_check_finds_a_newer_release() {
-        super::init("fillinthe/gcarve", "0.1.0");
+        super::init("gworkshopapps/gcarve", "0.1.0");
         super::check(&super::egui::Context::default());
         for _ in 0..100 {
             if let Some((v, url)) = super::available() {
-                assert!(super::parse(&v) > super::parse("0.1.0") && url.starts_with("https://github.com/fillinthe/gcarve/"));
+                assert!(super::parse(&v) > super::parse("0.1.0") && url.starts_with("https://github.com/gworkshopapps/gcarve/"));
                 return;
             }
             std::thread::sleep(std::time::Duration::from_millis(100));

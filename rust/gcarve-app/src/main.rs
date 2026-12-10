@@ -95,6 +95,7 @@ fn main() -> eframe::Result {
     std::panic::set_hook(Box::new(|info| {
         eprintln!("{info}");
         store::save("crash.txt", &format!("v{} {}: {info} {}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, app::command_trail()));
+        gcarve_ui::help::stopped();
     }));
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default().with_title(i18n::t("GCarve")).with_inner_size(dev_size().unwrap_or([1500.0, 900.0])).with_min_inner_size(if dev_size().is_some() { [320.0, 400.0] } else { [900.0, 500.0] }).with_icon(window_icon()),
@@ -104,7 +105,17 @@ fn main() -> eframe::Result {
         run_and_return: !cfg!(target_os = "macos"),
         ..Default::default()
     };
-    eframe::run_native(i18n::t("GCarve"), options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))))
+    // dev: GCARVE_START_FAIL=<text> behaves as if the window could not be opened (to see the message)
+    if let Ok(e) = std::env::var("GCARVE_START_FAIL") {
+        gcarve_ui::help::start_failed(&e);
+        std::process::exit(1);
+    }
+    let r = eframe::run_native(i18n::t("GCarve"), options, Box::new(|cc| Ok(Box::new(app::App::new(cc)))));
+    // inbox #252: a PC whose graphics driver can't give a window made the program do nothing at all
+    if let Err(e) = &r {
+        gcarve_ui::help::start_failed(&e.to_string());
+    }
+    r
 }
 
 /// The browser build's allocator: the system one, except that running out of memory panics with the size, so the

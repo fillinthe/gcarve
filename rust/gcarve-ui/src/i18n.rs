@@ -11,7 +11,7 @@ use std::collections::HashMap;
 use std::sync::RwLock;
 
 /// (code, name in its own language, the embedded pack)
-pub const LANGS: [(&str, &str, &str); 12] = [
+pub const LANGS: [(&str, &str, &str); 13] = [
     ("en", "English", ""),
     ("es", "Español", include_str!("../lang/es.json")),
     ("de", "Deutsch", include_str!("../lang/de.json")),
@@ -24,6 +24,7 @@ pub const LANGS: [(&str, &str, &str); 12] = [
     ("ja", "日本語", include_str!("../lang/ja.json")),
     ("zh", "中文", include_str!("../lang/zh.json")),
     ("ko", "한국어", include_str!("../lang/ko.json")),
+    ("vi", "Tiếng Việt", include_str!("../lang/vi.json")),
 ];
 
 struct Pack {

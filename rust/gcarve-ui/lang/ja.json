@@ -3086,5 +3086,8 @@
 "Reset Layout": "レイアウトをリセット",
 "3D View of the Models": "モデルの3D表示",
 "Install update downloads it, installs it and restarts {app}. Your projects and settings stay.": "「アップデートをインストール」でダウンロードとインストールを行い、{app} を再起動します。プロジェクトと設定はそのまま残ります。",
-"{app} {v} is installed. Restart to use it.": "{app} {v} がインストールされました。再起動して使ってください。"
+"{app} {v} is installed. Restart to use it.": "{app} {v} がインストールされました。再起動して使ってください。",
+"{app} could not open its window.": "{app} のウィンドウを開けませんでした。",
+"This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "多くの場合、グラフィックドライバーがないか古すぎます({app} には OpenGL 2 が必要です)。グラフィックドライバーを更新するか、ブラウザーで {app} をお使いください。繰り返し起きる場合は、次のメッセージをお送りください:",
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} が予期せず停止しました。もう一度起動すると、レポートの送信を案内します。"
 }

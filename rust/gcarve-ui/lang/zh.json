@@ -3086,5 +3086,8 @@
 "Reset Layout": "重置布局",
 "3D View of the Models": "模型的 3D 视图",
 "Install update downloads it, installs it and restarts {app}. Your projects and settings stay.": "“安装更新”会下载并安装更新，然后重启 {app}。你的项目和设置都会保留。",
-"{app} {v} is installed. Restart to use it.": "{app} {v} 已安装。请重启后使用。"
+"{app} {v} is installed. Restart to use it.": "{app} {v} 已安装。请重启后使用。",
+"{app} could not open its window.": "{app} 无法打开窗口。",
+"This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "这通常表示显卡驱动缺失或过旧({app} 需要 OpenGL 2)。请更新显卡驱动,或在浏览器中使用 {app}。如果问题持续出现,请把下面的信息发给我们:",
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} 意外停止。请重新启动,它会提示向我们发送报告。"
 }

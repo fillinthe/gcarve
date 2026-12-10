@@ -1,6 +1,18 @@
 # Changelog
 
-What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
+What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gcarve/releases).
+
+## 0.1.60 (2026-12-10)
+
+Fixes
+- Windows: when GCarve cannot open its window, it now says so and why, instead of doing nothing after you start it. The usual cause is a missing or too-old graphics driver (GCarve needs OpenGL 2): update the driver, or use GCarve in the browser at gcarve.app/app.
+- Windows: if the program stops on an error, a message says so; the next start offers to send a report.
+
+New
+- Vietnamese (Tiếng Việt): Preferences › Language.
+
+Changed
+- GCarve's downloads and source moved to github.com/gworkshopapps/gcarve. Installed copies find updates at the old address too.
 
 ## 0.1.59 (2026-12-10)
 

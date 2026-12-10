@@ -3086,5 +3086,8 @@
 "Reset Layout": "Layout zurücksetzen",
 "3D View of the Models": "3D-Ansicht der Modelle",
 "Install update downloads it, installs it and restarts {app}. Your projects and settings stay.": "Update installieren lädt es herunter, installiert es und startet {app} neu. Deine Projekte und Einstellungen bleiben.",
-"{app} {v} is installed. Restart to use it.": "{app} {v} ist installiert. Zum Benutzen neu starten."
+"{app} {v} is installed. Restart to use it.": "{app} {v} ist installiert. Zum Benutzen neu starten.",
+"{app} could not open its window.": "{app} konnte sein Fenster nicht öffnen.",
+"This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Meist fehlt der Grafiktreiber oder er ist zu alt ({app} braucht OpenGL 2). Aktualisiere den Grafiktreiber oder nutze {app} im Browser. Wenn es weiter passiert, schick uns diese Meldung:",
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} wurde unerwartet beendet. Starte es erneut, dann bietet es an, uns einen Bericht zu senden."
 }
