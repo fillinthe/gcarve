@@ -30,6 +30,7 @@ Retrieved 2026-10-08. The catalogs and charts were downloaded to a scratch folde
 | Sienci Labs | sienci.json | 13 | 1 | 2 | 2 | 0 | 0 | 0 | 0 | 2 | 2 | 3 | 0 | 1 | 0 | 0 | 13 | 10 | 0 | 0 | 0 |
 | SpeTool | spetool.json | 306 | 75 | 35 | 35 | 1 | 28 | 0 | 5 | 16 | 28 | 26 | 5 | 38 | 4 | 10 | 110 | 0 | 208 | 285 | 2 |
 | Vortex Tool | vortex.json | 554 | 105 | 104 | 69 | 45 | 135 | 36 | 16 | 19 | 0 | 0 | 6 | 19 | 0 | 0 | 90 | 0 | 554 | 0 | 6 |
+| Woodpeckers (Ultra-Shear) | woodpeckers.json | 316 | 82 | 43 | 19 | 7 | 0 | 6 | 48 | 11 | 4 | 10 | 18 | 11 | 22 | 35 | 21 | 0 | 0 | 0 | 11 |
 | Whiteside | whiteside.json | 737 | 63 | 53 | 33 | 9 | 28 | 6 | 165 | 26 | 2 | 13 | 7 | 6 | 8 | 318 | 209 | 0 | 401 | 168 | 349 |
 | Yonico | yonico.json | 120 | 22 | 24 | 12 | 0 | 16 | 4 | 0 | 9 | 4 | 28 | 0 | 0 | 0 | 1 | 0 | 0 | 0 | 0 | 5 |
 | **total** | | **4670** | 1170 | 725 | 380 | 127 | 577 | 105 | 326 | 311 | 122 | 200 | 67 | 131 | 26 | 403 | 1118 | 95 | 2734 | 536 | 371 |
@@ -57,6 +58,7 @@ Coverage targets:
 
 | maker | where the records come from |
 |---|---|
+| Woodpeckers | woodpeck.com store (Shopify product data), Ultra-Shear line, retrieved 2026-12-09: sizes from each variant's title, the caption printed on its product picture (read by OCR, title wins where they differ), the product title and the description. Sets, multi-packs, bearings, inserts and adapters left out; 74 bits whose listing gives no cutting diameter or flute count (most bearing-guided roundovers, 1/2 in shank chamfers, half-rounds, counterbore / countersink, finger-grip, T-slot) left out. No feeds published. |
 | Whiteside | whitesiderouterbits.com product pages (Shopify product data: the "TOOL SPECS" line, materials, recommended and max RPM). Flute counts come from the section headings of the 2027 full catalog PDF (e.g. "STANDARD SPIRAL BITS … Two Flute", O-flute table "Flutes" column) or Whiteside's Fusion 360 tool library. Starting feeds come from Whiteside's Vectric `.tool` files (Dropbox link on their site) and are stored as `presets`. Dowel drills and hinge boring bits: size from each product page's subtitle ("9mmCD, 70mmOAL") and size table. |
 | Amana Tool | Amana's product tables on toolstoday.com, Amana's own retail site; amanatool.com refuses scripted access, but its `pub/media/productattachments` PDFs download fine. Speed charts: spiral plunge 2/3F (Spektra), compression 1/2/3F, spiral ball nose, ball nose for plastics, 15/60/90° V-groove, plastic and aluminium O-flute, 3F chipbreaker finisher, spoilboard 2-wing and 2+2. |
 | LMT Onsrud | 2025 Production Cutting Tools catalog (`onsrud.com/images/2025_PCT_Catalog.pdf`, product offering tables, with the page number in each source URL) + the 13 "Cutting Data Recommendations" PDFs (one per material) on onsrud.com. |

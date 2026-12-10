@@ -61,6 +61,8 @@ fn importers_survive_damaged_files() {
     // live text (kept for the app by the _with_text importers)
     cases.push(("svg", br#"<svg width="2in" height="1in" viewBox="0 0 192 96"><g id="a"><text x="9" y="48" style="font-size:24px" text-anchor="middle">T &amp; <tspan x="0" dy="30">Co</tspan></text><rect width="9" height="9"/></g></svg>"#.to_vec()));
     cases.push(("dxf", b"0\nSECTION\n2\nENTITIES\n0\nTEXT\n10\n2\n20\n3\n40\n0.5\n72\n1\n11\n4\n21\n3\n1\nShop\n0\nMTEXT\n10\n1\n20\n9\n40\n0.25\n71\n5\n1\n{\\fArial|b0;One}\\PTwo\n0\nENDSEC\n0\nEOF\n".to_vec()));
+    // a hatch of ellipse and spline edges (their outlines are used when the file has nothing else)
+    cases.push(("dxf", b"0\nSECTION\n2\nENTITIES\n0\nHATCH\n8\nFill\n91\n1\n92\n1\n93\n2\n72\n3\n10\n2\n20\n0\n11\n2\n21\n0\n40\n0.5\n50\n0\n51\n180\n73\n1\n72\n4\n94\n1\n73\n0\n74\n0\n95\n4\n96\n2\n40\n0\n40\n0\n40\n1\n40\n1\n10\n0\n20\n0\n10\n4\n20\n0\n97\n2\n11\n0\n21\n0\n11\n4\n21\n0\n97\n0\n0\nENDSEC\n0\nEOF\n".to_vec()));
     cases.retain(|(_, b)| !b.is_empty());
     assert!(cases.len() >= 3, "sample files not found");
     let rounds: usize = std::env::var("FUZZ_N").ok().and_then(|v| v.parse().ok()).unwrap_or(300); // per file
@@ -101,8 +103,17 @@ fn importers_survive_damaged_files() {
         f.extend(b"\nendstream\nendobj\n%%EOF\n");
         f
     };
-    for n in 0..rounds * 2 {
-        let bytes = mutate(&pdf, &mut seed);
+    // and one with live text in plain streams: fonts, a /ToUnicode table, every text operator
+    let pdf_text = {
+        let cmap = "1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n2 beginbfchar\n<0003> <0020>\n<0010> <00E9>\nendbfchar\n2 beginbfrange\n<0024> <003D> <0041>\n<0050> <0052> [<0061> <0062> <0063>]\nendbfrange";
+        let content = "72 72 72 72 re S BT /F1 36 Tf 14 TL 72 144 Td (Hello \\(Wor) Tj (ld\\)\\101) ' 0 -40 TD [(A) -300 (B)] TJ T* 1 2 (q) \" ET BT /F2 18 Tf 1 0 0 1 72 300 Tm [<0026 0024> -300 <0050>] TJ ET";
+        let mut f = b"%PDF-1.4\n3 0 obj\n<< /Type /Page /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 6 0 R /F2 7 0 R >> >> >>\nendobj\n".to_vec();
+        f.extend(format!("4 0 obj\n<< /Length {} >>\nstream\n{content}\nendstream\nendobj\n6 0 obj\n<< /Type /Font /Subtype /Type1 >>\nendobj\n7 0 obj\n<< /Type /Font /Subtype /Type0 /ToUnicode 8 0 R >>\nendobj\n8 0 obj\n<< /Length {} >>\nstream\n{cmap}\nendstream\nendobj\n%%EOF\n", content.len(), cmap.len()).bytes());
+        f
+    };
+    assert!(gcarve_core::pdf::import_pdf(&pdf_text).texts.len() >= 2, "the text sample reads as text before it is damaged");
+    for n in 0..rounds * 4 {
+        let bytes = mutate(if n % 2 == 0 { &pdf } else { &pdf_text }, &mut seed);
         let _ = std::fs::write(std::env::temp_dir().join("fuzz-current.bin"), format!("pdf #{n}\n").into_bytes().into_iter().chain(bytes.iter().copied()).collect::<Vec<u8>>());
         let t0 = std::time::Instant::now();
         let r = catch_unwind(|| drop(gcarve_core::pdf::import_pdf(&bytes)));

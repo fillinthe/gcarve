@@ -1,5 +1,5 @@
 //! Help ▸ Report a Bug / Request a Change / Check for Updates, shared by GCarve and GSketch. The app calls `init` once
-//! (its GitHub repo for releases, its version); a newer release is announced (status + menu) and "Update now" downloads
+//! (its GitHub repo for releases, its version); a newer release is announced (status + menu) and "Install update" downloads
 //! this computer's file and opens it, falling back to the download page in the browser when that fails.
 
 use crate::i18n;
@@ -14,7 +14,7 @@ static NEWEST: Mutex<Option<(String, String)>> = Mutex::new(None);
 static FAILED: Mutex<bool> = Mutex::new(false);
 /// direct download link of the newest release's file for this computer (see `asset_suffix`)
 static ASSET: Mutex<Option<String>> = Mutex::new(None);
-/// where "Update now" sends people when the download or opening fails (`set_download_page`; default the release page)
+/// where "Install update" sends people when the download or opening fails (`set_download_page`; default the release page)
 static PAGE: OnceLock<&'static str> = OnceLock::new();
 static UPDATE: Mutex<Upd> = Mutex::new(Upd::Idle);
 /// The last problem the app showed (Cloud::report notes every one): (what went wrong, when it was first seen on screen,
@@ -57,7 +57,7 @@ enum Upd {
     Failed(String, bool),
 }
 
-/// Apps that restart themselves after an update call this once: "Update now" then checks the download, puts it in
+/// Apps that restart themselves after an update call this once: "Install update" then checks the download, puts it in
 /// place of the running program and asks for a restart (`restart_wanted`, `relaunch`). Anything that fails falls back
 /// to opening the downloaded file. Off by default.
 pub fn set_self_install(on: bool) {
@@ -89,7 +89,7 @@ pub fn relaunch() {
     }
 }
 
-/// The site's download page: "Update now" falls back to it when the direct download doesn't work.
+/// The site's download page: "Install update" falls back to it when the direct download doesn't work.
 pub fn set_download_page(url: &'static str) {
     let _ = PAGE.set(url);
 }
@@ -137,6 +137,16 @@ pub fn version() -> &'static str {
 /// The newest version's number and page when it is newer than this program.
 pub fn available() -> Option<(String, String)> {
     NEWEST.lock().ok()?.clone().filter(|(v, _)| parse(v) > parse(version()))
+}
+
+/// The mode bar's "Update <App>" button, the same in every app (GWorkshop app standard, top bar): drawn only on the
+/// desktop while a newer release is out. True when pressed: the caller opens the update box (`Help::open_update`).
+pub fn bar_button(ui: &mut egui::Ui) -> bool {
+    if Cloud::web() || available().is_none() {
+        return false;
+    }
+    let text = i18n::tf("Update {app}", &[("app", &crate::store::app())]);
+    ui.add(egui::Button::new(egui::RichText::new(text).color(crate::theme::accent())).frame(false)).clicked()
 }
 
 /// Dev / screenshots: behave as if `v` (at `url`) were the newest release.
@@ -383,7 +393,9 @@ impl Help {
         let app = crate::store::app();
         let newest = NEWEST.lock().ok().and_then(|n| n.clone());
         let failed = FAILED.lock().map(|f| *f).unwrap_or(false);
-        widgets::Dialog::new(crate::i18n::t("Check for updates")).id("update").open(&mut self.update_open).close_footer().width(380.0).show(ctx, |ui| {
+        // GWorkshop app standard, updates: "Update <App>" while one is out
+        let title = if available().is_some() { i18n::tf("Update {app}", &[("app", &app)]) } else { crate::i18n::t("Check for updates").to_string() };
+        widgets::Dialog::new(title).id("update").open(&mut self.update_open).close_footer().width(380.0).show(ctx, |ui| {
             ui.label(i18n::tf("You have {app} {version}.", &[("app", &app), ("version", &(version()))]));
             match (&newest, available()) {
                 (_, Some((v, url))) => {
@@ -393,7 +405,7 @@ impl Help {
                     match state {
                         #[cfg(not(target_arch = "wasm32"))]
                         Upd::Idle if std::env::var("GCARVE_UPDATE_NOW").is_ok() && !self.told_dev => {
-                            // dev: press Update now at once; a URL value replaces the file's link (a bad one tests the fallback)
+                            // dev: press Install update at once; a URL value replaces the file's link (a bad one tests the fallback)
                             self.told_dev = true;
                             if let Ok(u) = std::env::var("GCARVE_UPDATE_NOW").map(|u| u.trim().to_string()).and_then(|u| if u.starts_with("http") { Ok(u) } else { Err(std::env::VarError::NotPresent) }) {
                                 *ASSET.lock().unwrap() = Some(u);
@@ -402,14 +414,14 @@ impl Help {
                         }
                         Upd::Idle => {
                             let how = if SELF_INSTALL.load(std::sync::atomic::Ordering::Relaxed) {
-                                i18n::tf("Update now downloads it, installs it and restarts {app}. Your projects and settings stay.", &[("app", &app)])
+                                i18n::tf("Install update downloads it, installs it and restarts {app}. Your projects and settings stay.", &[("app", &app)])
                             } else {
-                                crate::i18n::t("Update now downloads it and opens it; then quit this one and install it over it. Your projects and settings stay.").to_string()
+                                crate::i18n::t("Install update downloads it and opens it; then quit this one and install it over it. Your projects and settings stay.").to_string()
                             };
                             ui.label(RichText::new(how).small().color(theme::text_dim()));
                             ui.horizontal(|ui| {
                                 #[cfg(not(target_arch = "wasm32"))]
-                                if ui.add(widgets::Button::new(i18n::tf("Update now to {v}", &[("v", &v)])).primary(true)).clicked() {
+                                if ui.add(widgets::Button::new(crate::i18n::t("Install update")).primary(true)).clicked() {
                                     update_now(ctx);
                                 }
                                 if ui.button(crate::i18n::t("Download page")).clicked() {
@@ -424,7 +436,7 @@ impl Help {
                             });
                         }
                         Upd::Installed => {
-                            ui.label(RichText::new(i18n::tf("{app} {v} is installed. It starts when {app} restarts.", &[("app", &app), ("v", &v)])).color(theme::mode_simulate()));
+                            ui.label(RichText::new(i18n::tf("{app} {v} is installed. Restart to use it.", &[("app", &app), ("v", &v)])).color(theme::mode_simulate()));
                         }
                         Upd::Done(path) => {
                             ui.label(RichText::new(crate::i18n::tf("Downloaded to {path}", &[("path", &path)])).small().color(theme::text_dim()));

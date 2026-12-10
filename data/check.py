@@ -14,7 +14,12 @@ def err(where, msg):
 def post_ids():
     s = POSTDEF.read_text()
     ids = re.findall(r'(?:grbl_like|mach_like|iso)\(&mut v, "([a-z0-9-]+)"|(?:base|shopbot|maker|roland|multicam)\("([a-z0-9-]+)"', s)
-    return {a or b for a, b in ids}
+    found = {a or b for a, b in ids}
+    # posts written another way: an inch / mm pair picked by a flag, and the makers' dialects kept as data
+    for pair in re.findall(r'if inch \{ "([a-z0-9-]+)" \} else \{ "([a-z0-9-]+)" \}', s):
+        found.update(pair)
+    found.update(p["id"] for p in json.loads((POSTDEF.parent / "posts_extra.json").read_text()))
+    return found
 
 
 def num(v):

@@ -286,6 +286,8 @@ pub struct Shell {
     pub design3d: bool,
     /// the tool rail shows two columns of tools (store "rail-wide")
     pub rail_wide: bool,
+    /// the Design tools as the user dragged them (`gcarve_ui::rail`; empty = stock order)
+    pub rail_order: Vec<String>,
     /// the first-time guide (onboarding.rs)
     pub tour: crate::onboarding::Tour,
     pub cmds: Vec<String>,
@@ -334,7 +336,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new() -> Self {
-        Shell { design3d: false, rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_was: Default::default(), edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
+        Shell { design3d: false, rail_order: gcarve_ui::rail::load_order(), rail_wide: crate::store::load("rail-wide").as_deref() == Some("1") || std::env::var("GCARVE_RAIL_WIDE").is_ok(), tour: crate::onboarding::Tour::load(), start_card: false, cmds: Vec::new(), side_tab: 0, tab_order: tab_order_from(crate::store::load("taborder").as_deref().unwrap_or("")), tab_drag: None, op_sel: None, op_multi: Default::default(), folded: Default::default(), new_folder: None, sheet_rename: None, tabs_seen: None, empty_folders: Default::default(), tp_this_sheet: false, tp_layer: -1, tp_usage: (u64::MAX, Vec::new()), tp_group: 0, lock_aspect: true, rot_text: "15".into(), edit: Default::default(), edit_for: None, edit_was: Default::default(), edit_focus: false, zoom_text: String::new(), canvas_rect: egui::Rect::ZERO, menu_rect: egui::Rect::NOTHING, snap_arrow: egui::Rect::NOTHING }
     }
     pub fn push(&mut self, id: impl Into<String>) {
         self.cmds.push(id.into());
@@ -362,7 +364,9 @@ fn icon_btn(ui: &mut egui::Ui, sh: &mut Shell, id: &str, on: bool) {
 
 /// ModeBar.qml: 46 px bar under the menus
 /// `search`: the command search sits here (macOS, where the menus are in the screen's menu bar)
-pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canvas: &Canvas, can_export: bool, search: bool) {
+pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canvas: &Canvas, can_export: bool, cloud: &gcarve_ui::cloud::Cloud) {
+    // the menus are native on the Mac: the command search sits in this bar there
+    let search = cfg!(all(target_os = "macos", not(test)));
     let (can_undo, can_redo) = (canvas.doc.can_undo(), canvas.doc.can_redo());
     egui::Panel::top("modebar").frame(egui::Frame::new().fill(theme::bg()).inner_margin(egui::Margin { left: 8, right: 8, top: 1, bottom: 2 })).show(ui, |ui| {
         ui.spacing_mut().item_spacing.x = 2.0;
@@ -389,6 +393,9 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
                     sh.push("export");
                 }
                 ui.add_space(6.0);
+                if !phone && gcarve_ui::account::bar_button(ui, cloud).clicked() {
+                    sh.push("account");
+                }
                 if !phone && donate_shown() && !paying() {
                     let r = IconButton::new("heart").tint(theme::text_dim()).tip(i18n::t("Support GCarve: donate (opens gcarve.app). Right-click to hide this button.")).show(ui);
                     if r.clicked() {
@@ -400,6 +407,9 @@ pub fn mode_bar(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, title: &str, canv
                             ui.close();
                         }
                     });
+                }
+                if gcarve_ui::help::bar_button(ui) {
+                    sh.push("update");
                 }
                 if search {
                     ui.add_space(6.0);
@@ -470,9 +480,11 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
         }
     });
     let item = |ui: &mut egui::Ui, sh: &mut Shell, id: &str, icon: &str, name: &str, tip: &str, tint: Color32, accent: Color32, on: bool, active: bool| {
-        if ui.add_enabled_ui(on, |ui| gcarve_ui::rail::button(icon, name, tip).tint(tint).accent(accent).active(active).show(ui)).inner.clicked() {
+        let r = ui.add_enabled_ui(on, |ui| gcarve_ui::rail::button(icon, name, tip).tint(tint).accent(accent).active(active).show(ui)).inner;
+        if r.clicked() {
             sh.push(id);
         }
+        r
     };
     // short windows (laptops, tablets): the rail scrolls instead of cutting off its last tools
     egui::ScrollArea::vertical().scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(ui, |ui| match mode {
@@ -489,14 +501,19 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
                 .collect();
             all.push(("import", "open", i18n::t("Import").into(), i18n::t("Import SVG / DXF / PDF / AI / STL into this document").into(), theme::tool_file(), theme::tool_file(), true, false));
             all.push(("nest", "nest", i18n::t("Nest").into(), i18n::t("Pack the selected parts onto the board").into(), theme::tool_file(), theme::tool_file(), sel > 0, false));
+            // in the order the user dragged them into (View › Reset Layout = this order again)
+            let ids: Vec<&str> = all.iter().map(|t| t.0).collect();
+            let all: Vec<&RailItem> = gcarve_ui::rail::order(&sh.rail_order, &ids).into_iter().map(|k| &all[k]).collect();
+            let mut shown = Vec::new();
             for row in all.chunks(cols) {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = gcarve_ui::rail::GAP;
                     for (id, icon, name, tip, tint, accent, on, active) in row {
-                        item(ui, sh, id, icon, name, tip, *tint, *accent, *on, *active);
+                        shown.push((*id, item(ui, sh, id, icon, name, tip, *tint, *accent, *on, *active)));
                     }
                 });
             }
+            gcarve_ui::rail::reorder(ui, &shown, &mut sh.rail_order);
         }
         Mode::Simulate => {
             let g = theme::mode_simulate();

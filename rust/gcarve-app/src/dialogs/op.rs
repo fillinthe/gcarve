@@ -966,10 +966,10 @@ impl OpDialog {
                             ui.add(crate::widgets::SpinBox::new(&mut self.stepover_pct, 5..=100).step(5.0));
                         }
                         ui.end_row();
-                        ui.label(unit_label(i18n::t("Pocket allowance"), doc));
+                        ui.label(unit_label(if self.op.turn { i18n::t("Left for a finishing pass") } else { i18n::t("Pocket allowance") }, doc));
                         ui.horizontal(|ui| {
                             self.f.ui(ui, "allowance", doc);
-                            hint(ui, i18n::t("material left on walls"));
+                            hint(ui, if self.op.turn { i18n::t("0 = none. With it the passes down rough faster and stay this far off the shape, then one pass at the stepover cleans it.") } else { i18n::t("material left on walls") });
                         });
                         ui.end_row();
                     }

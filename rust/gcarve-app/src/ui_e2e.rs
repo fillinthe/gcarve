@@ -938,6 +938,47 @@ fn the_side_tabs_are_dragged_into_another_order_and_reset_layout_puts_them_back(
     assert_eq!(order(&h), ["Prop", "Laye", "Tool"], "Reset Layout puts the tabs back");
 }
 
+/// the drawing tools of the rail are dragged into another order; a click still picks a tool; Reset Layout undoes it
+#[test]
+fn a_rail_tool_is_dragged_to_another_place_and_reset_layout_puts_it_back() {
+    let mut h = harness(true);
+    if h.ctx.content_rect().width() < 760.0 {
+        return; // phone size: the rail is folded
+    }
+    let names = ["Select", "Nodes", "Rect"];
+    let tools = |h: &H| {
+        let mut v: Vec<(String, egui::Rect)> = h.root().query_all(by()).filter_map(|n| n.accesskit_node().label().filter(|l| names.contains(&l.as_str())).map(|l| (l, n.rect()))).filter(|(_, r)| r.left() < 60.0).collect();
+        v.sort_by(|a, b| a.1.top().total_cmp(&b.1.top()));
+        v
+    };
+    let order = |h: &H| tools(h).into_iter().map(|(l, _)| l).collect::<Vec<_>>();
+    assert_eq!(order(&h), names, "the stock order");
+    let t = tools(&h);
+    let (from, to) = (t[0].1.center(), t[2].1.center());
+    h.event(egui::Event::PointerMoved(from));
+    h.event(egui::Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: egui::Modifiers::NONE });
+    h.run_steps(1);
+    for k in 1..=6 {
+        h.event(egui::Event::PointerMoved(from + (to - from) * (k as f32 / 6.0)));
+        h.run_steps(1);
+    }
+    h.event(egui::Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: egui::Modifiers::NONE });
+    h.run_steps(4);
+    assert_eq!(order(&h), ["Nodes", "Rect", "Select"], "Select sits where Rectangle was");
+    // a plain click still picks a tool and moves nothing
+    let rect = tools(&h)[1].1.center();
+    h.event(egui::Event::PointerMoved(rect));
+    for pressed in [true, false] {
+        h.event(egui::Event::PointerButton { pos: rect, button: egui::PointerButton::Primary, pressed, modifiers: egui::Modifiers::NONE });
+        h.run_steps(2);
+    }
+    assert_eq!(h.state().test_tool(), "tool:rect", "the click picked the Rect tool");
+    assert_eq!(order(&h), ["Nodes", "Rect", "Select"]);
+    h.state_mut().test_push("resetlayout");
+    h.run_steps(3);
+    assert_eq!(order(&h), names, "Reset Layout puts the tools back");
+}
+
 /// inbox #236: layers are put in order by dragging, and a right-click on one offers the rest
 #[test]
 fn a_layer_is_dragged_to_a_new_place_and_right_click_moves_it_back() {
@@ -1253,4 +1294,23 @@ fn the_properties_panel_keeps_its_width_while_the_pointer_moves() {
         assert!((empty - picked).abs() < 0.5, "narrow {narrow}: the drawing area went from {empty} to {picked} px wide");
         assert!(!narrow || empty > 1100.0, "the panel can be dragged narrow: {empty}");
     }
+}
+
+/// GWorkshop app standard, top bar: the mode bar carries the shared account button (signed out: "Sign in", which opens
+/// the account box) and, while a newer release is out, the shared "Update GCarve" button
+#[test]
+fn the_mode_bar_has_the_account_button_and_the_update_button_when_one_is_out() {
+    let id = |h: &H, label: &str| nodes(h).into_iter().find(|n| n.role == accesskit::Role::Button && n.label == label).map(|n| n.id);
+    let mut h = harness(false);
+    h.run_steps(3);
+    let sign_in = id(&h, "Sign in").expect("signed out, the bar says Sign in");
+    assert!(id(&h, "Update GCarve").is_none(), "no update, no button");
+    assert!(click(&mut h, &sign_in));
+    h.run_steps(4);
+    assert!(nodes(&h).iter().any(|n| n.label == "Sign in with your browser"), "the account box opened");
+    gcarve_ui::help::pretend_newest("99.0.0", "https://example.com/");
+    h.run_steps(2);
+    let there = id(&h, "Update GCarve").is_some();
+    gcarve_ui::help::pretend_newest("0.0.0", "");
+    assert!(there, "a newer release shows the update button");
 }

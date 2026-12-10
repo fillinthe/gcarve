@@ -32,6 +32,8 @@ pub trait McpApp {
     fn open(&mut self, path: &str, import: bool) -> Result<String, String>;
     /// saves the project (.tlp) to `path`, else where it was last saved
     fn save(&mut self, path: Option<&str>) -> Result<String, String>;
+    /// an empty drawing to fill, named `name`: the open tab when it is blank, else a new one
+    fn new_drawing(&mut self, name: &str);
 }
 
 /// One JSON-RPC message in, its answer out (None for notifications).
@@ -81,9 +83,11 @@ fn tools() -> Vec<Value> {
         tool("set_board", "Set the board (the active sheet): width, height, thickness in inches, material name (Plywood, MDF, Oak …).", json!({"width": num("in"), "height": num("in"), "thickness": num("in"), "material": {"type": "string"}}), &[]),
         tool("add_toolpath", "Add a toolpath; settings left out get GCarve's defaults for that kind. kind: profile (cut along / out), pocket (clear the inside), drill (holes at circle centers), vcarve (V-bit carving of letters / artwork), bore (helix a hole bigger than the bit), chamfer (V-bit bevel along edges, width), flute (grooves along open vectors), texture (scooped surface inside shapes), prism (raised V-carved letters). side for profile: outside | inside | on. bit: {type: end_mill | v_bit | ball_nose, diameter} — the project's closest bit is used, added when missing. Applies to `shape_ids`, else to `layer`, else to the selection.",
             json!({"kind": {"type": "string", "enum": ["profile", "pocket", "drill", "vcarve", "bore", "chamfer", "flute", "texture", "prism"]}, "width": num("chamfer: bevel width"), "shape_ids": ids, "layer": {"type": "string"}, "depth": num("cut depth in (for vcarve: the maximum)"), "side": {"type": "string", "enum": ["outside", "inside", "on"]},
-                "bit": {"type": "object", "properties": {"type": {"type": "string", "enum": ["end_mill", "v_bit", "ball_nose"]}, "diameter": {"type": "number"}}}, "tabs": {"type": "integer", "description": "tabs per part on a through cut (0 = none)"}, "flat_depth": num("vcarve: flat floor depth (0 = pointed)"), "name": {"type": "string"}}), &["kind"]),
-        tool("edit_toolpath", "Change a toolpath (index from get_drawing): any of name, depth, side, tabs, flat_depth, bit {type, diameter}.",
-            json!({"index": {"type": "integer"}, "name": {"type": "string"}, "depth": num("in"), "side": {"type": "string", "enum": ["outside", "inside", "on"]}, "tabs": {"type": "integer"}, "flat_depth": num("in"), "bit": {"type": "object"}}), &["index"]),
+                "bit": {"type": "object", "properties": {"type": {"type": "string", "enum": ["end_mill", "v_bit", "ball_nose"]}, "diameter": {"type": "number"}}}, "tabs": {"type": "integer", "description": "tabs per part on a through cut (0 = none)"}, "flat_depth": num("vcarve: flat floor depth (0 = pointed)"), "offset": num("profile: distance from the line; inside / outside cuts: + leaves stock on the part, - cuts into it"), "name": {"type": "string"}}), &["kind"]),
+        tool("edit_toolpath", "Change a toolpath (index from get_drawing): any of name, depth, side, tabs, flat_depth, offset (profile: distance from the line), bit {type, diameter}.",
+            json!({"index": {"type": "integer"}, "name": {"type": "string"}, "depth": num("in"), "side": {"type": "string", "enum": ["outside", "inside", "on"]}, "tabs": {"type": "integer"}, "flat_depth": num("in"), "offset": num("in"), "bit": {"type": "object"}}), &["index"]),
+        tool("cut_plan", "Lay a parts list out over sheets of wood and say what to buy (a new drawing: one sheet per board, parts named, a cut-out toolpath with tabs). `parts`: one a line, name, length, width, how many, then optionally grain (the length follows the sheet's grain) and the edges to band (L per long edge, W per short one, or all). `sheets`: one size a line, width x height, with \"x 2\" for sheets on hand and \"@ 60\" for the price of one. Sizes in the drawing's units. Returns the shopping list, cost and waste.",
+            json!({"parts": {"type": "string"}, "sheets": {"type": "string"}, "thickness": num("in, default 0.75"), "gap": num("space between parts in, default 0.5 (must hold the bit; the blade's width for a table saw)"), "border": num("left free at the sheet edges in, default 0.5"), "keep_grain": {"type": "boolean", "description": "every part's length along its sheet's long side"}, "table_saw": {"type": "boolean", "description": "straight cuts right across only; the answer lists them in order"}}), &["parts", "sheets"]),
         tool("transform_shapes", "Move, scale or turn vectors (one undo step): dx, dy in inches, scale (1 = same size), rotate in degrees counter-clockwise, about the center of the shapes together.",
             json!({"ids": ids, "dx": num("in"), "dy": num("in"), "scale": num("factor"), "rotate": num("degrees")}), &["ids"]),
         tool("open_file", "Open a file from this computer by its full path (GCarve .tlp, VCarve .crv, Carbide Create .c2d, SVG, DXF, DWG, PDF, AI, EPS, LightBurn) in a new tab, or with import = true add its vectors to the open drawing.",
@@ -135,6 +139,22 @@ fn call(app: &mut dyn McpApp, name: &str, a: &Value) -> Result<Vec<Value>, Strin
         }
         "open_file" => return app.open(a["path"].as_str().ok_or("path is missing")?, a["import"].as_bool().unwrap_or(false)).map(text),
         "save_project" => return app.save(a["path"].as_str()).map(text),
+        "cut_plan" => {
+            use crate::dialogs::cutplan;
+            let n = [f(a, "thickness").unwrap_or(0.75), f(a, "gap").unwrap_or(0.5), f(a, "border").unwrap_or(0.5)];
+            let (parts, sheets) = (a["parts"].as_str().ok_or("parts is missing")?, a["sheets"].as_str().ok_or("sheets is missing")?);
+            let (spec, lines) = cutplan::work_out(&app.canvas().doc, parts, sheets, n, a["keep_grain"].as_bool().unwrap_or(false), a["table_saw"].as_bool().unwrap_or(false))?;
+            app.new_drawing("Cut plan");
+            cutplan::build(app.canvas(), &spec);
+            let mut out = lines.join("\n");
+            for (j, sh) in spec.sheets.iter().enumerate().filter(|(_, sh)| !sh.cuts.is_empty()) {
+                out += &format!("\nsheet {} saw cuts in order (piece w × h → cut at, from its left edge when across the width, else from its bottom edge):", j + 1);
+                for c in &sh.cuts {
+                    out += &format!("\n  {:.3} × {:.3} {} at {:.3}", c.piece.w(), c.piece.h(), if c.vertical { "across the width" } else { "across the height" }, c.at);
+                }
+            }
+            return Ok(text(out + "\nthe plan is the open drawing, one sheet per board (sheet tool to move between them)"));
+        }
         "export_gcode" => {
             let post = app.post();
             let project = app.project();
@@ -310,6 +330,9 @@ fn call(app: &mut dyn McpApp, name: &str, a: &Value) -> Result<Vec<Value>, Strin
             if let Some(v) = f(a, "width") {
                 op.chamfer_width = v.max(0.0);
             }
+            if let Some(v) = f(a, "offset") {
+                op.offset = v;
+            }
             op.name = a["name"].as_str().map(String::from).unwrap_or_else(|| format!("{} {}", crate::dialogs::op::KIND_NAMES[kind as usize], c.doc.ops.len() + 1));
             let tool = op.tool;
             c.doc.ops.push(op);
@@ -349,6 +372,9 @@ fn call(app: &mut dyn McpApp, name: &str, a: &Value) -> Result<Vec<Value>, Strin
             }
             if let Some(t) = a["tabs"].as_i64() {
                 (o.tabs, o.tab_count) = (t > 0, (t as i32).max(1));
+            }
+            if let Some(v) = f(a, "offset") {
+                o.offset = v;
             }
             c.mutated();
             Ok(text(format!("changed toolpath {i}")))
@@ -874,6 +900,9 @@ mod tests {
         fn save(&mut self, _path: Option<&str>) -> Result<String, String> {
             Ok("saved".into())
         }
+        fn new_drawing(&mut self, _name: &str) {
+            self.0 = Canvas::default();
+        }
     }
 
     fn call_tool(app: &mut T, name: &str, args: Value) -> Value {
@@ -1005,6 +1034,13 @@ mod tests {
         call_tool(&mut app, "undo", json!({}));
         call_tool(&mut app, "undo", json!({}));
         assert_eq!(app.0.doc.ops[1].depth, 0.75, "undo took the edit back");
+        // a profile takes an offset from the line, and keeps a changed one
+        call_tool(&mut app, "add_toolpath", json!({"kind": "profile", "layer": "Outline", "offset": 0.02}));
+        let last = app.0.doc.ops.len() - 1;
+        assert_eq!(app.0.doc.ops[last].offset, 0.02);
+        call_tool(&mut app, "edit_toolpath", json!({"index": last, "offset": -0.01}));
+        assert_eq!(app.0.doc.ops[last].offset, -0.01);
+        call_tool(&mut app, "delete_toolpath", json!({"index": last}));
         assert_eq!(call_tool(&mut app, "run_command", json!({"id": "nope"}))["isError"], true);
         call_tool(&mut app, "run_command", json!({"id": "fit"}));
         assert_eq!(app.1, vec!["fit"]);
@@ -1076,5 +1112,16 @@ mod tests {
         let out = answer(&mut app, r#"[{"jsonrpc":"2.0","id":1,"method":"ping"},{"jsonrpc":"2.0","method":"notifications/initialized"}]"#).unwrap();
         assert_eq!(serde_json::from_str::<Value>(&out).unwrap().as_array().unwrap().len(), 1);
         assert!(answer(&mut app, "{oops").unwrap().contains("-32700"));
+    }
+
+    #[test]
+    fn a_cut_plan_comes_through_the_tools_as_a_new_drawing_with_its_shopping_list() {
+        let mut app = T(Canvas::default(), vec![]);
+        let r = call_tool(&mut app, "cut_plan", json!({"parts": "Side, 30, 11.25, 2, grain, LL\nShelf, 22.5, 11, 3", "sheets": "48 x 96 @ 60", "gap": 0.125, "table_saw": true}));
+        let said = r["content"][0]["text"].as_str().unwrap();
+        assert!(said.contains("Buy 1: 48") && said.contains("Edge banding: 120") && said.contains("saw cuts in order"), "{said}");
+        assert_eq!(app.0.doc.sheets.len(), 1);
+        assert_eq!(app.0.doc.ops.len(), 1, "the cut-out toolpath");
+        assert_eq!(call_tool(&mut app, "cut_plan", json!({"parts": "Big, 200, 100", "sheets": "48 x 96"}))["isError"], true);
     }
 }

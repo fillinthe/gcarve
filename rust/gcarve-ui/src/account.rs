@@ -170,3 +170,77 @@ impl Account {
         }
     }
 }
+
+/// The first letter or digit of the account's address, upper case: what the bar button's circle shows.
+fn initial(email: &str) -> String {
+    email.chars().find(|c| c.is_alphanumeric()).map_or("?".into(), |c| c.to_uppercase().to_string())
+}
+
+/// The account button of the mode bar, the same in every app (GWorkshop app standard, top bar): signed out a person
+/// and "Sign in"; signed in the address's initial in a 20 px circle, with a "Pro" tag for Pro and founders. The click
+/// is the caller's: open the account box.
+pub fn bar_button(ui: &mut egui::Ui, cloud: &Cloud) -> egui::Response {
+    use crate::widgets::TipExt;
+    const DOT: f32 = 20.0;
+    const PAD: f32 = 5.0;
+    let user = cloud.user.as_ref();
+    let pro = user.is_some() && cloud.paying();
+    let text = match user {
+        None => i18n::t("Sign in"),
+        Some(_) if pro => "Pro",
+        Some(_) => "",
+    };
+    let size = if pro { 10.0 } else { 12.0 };
+    let galley = (!text.is_empty()).then(|| ui.painter().layout_no_wrap(text.to_owned(), theme::font(size), theme::text_dim()));
+    // the Pro tag has its own 4 px of room either side of the word
+    let tw = galley.as_ref().map_or(0.0, |g| 4.0 + g.size().x + if pro { 8.0 } else { 0.0 });
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(DOT + tw + PAD * 2.0, DOT + PAD * 2.0), egui::Sense::click());
+    let (name, tip) = match user {
+        None => (i18n::t("Sign in").to_string(), i18n::t("Sign in or create a free account").to_string()),
+        Some(u) => (i18n::t("Account").to_string(), i18n::tf("Signed in as {email}", &[("email", &u.email)])),
+    };
+    let resp = resp.tip(tip);
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, ui.is_enabled(), &name));
+    if !ui.is_rect_visible(rect) {
+        return resp;
+    }
+    let p = ui.painter();
+    let bg = if resp.is_pointer_button_down_on() { theme::raised_down() } else if resp.hovered() { theme::raised_hover() } else { egui::Color32::TRANSPARENT };
+    p.rect_filled(rect, 4.0, bg);
+    let c = egui::pos2(rect.left() + PAD + DOT / 2.0, rect.center().y);
+    let ink = if resp.hovered() { theme::text() } else { theme::text_dim() };
+    match user {
+        Some(u) => {
+            p.circle_filled(c, DOT / 2.0, theme::accent());
+            p.text(c, egui::Align2::CENTER_CENTER, initial(&u.email), egui::FontId::new(11.0, widgets::bold_family()), theme::ON_ACCENT);
+        }
+        None => {
+            // a person: head and shoulders
+            p.circle_filled(c + egui::vec2(0.0, -3.5), 3.5, ink);
+            let shoulders: Vec<egui::Pos2> = (0..=12).map(|i| {
+                let a = std::f32::consts::PI * (1.0 + i as f32 / 12.0);
+                c + egui::vec2(6.5 * a.cos(), 8.0 + 6.0 * a.sin())
+            }).collect();
+            p.add(egui::Shape::convex_polygon(shoulders, ink, egui::Stroke::NONE));
+        }
+    }
+    if let Some(g) = galley {
+        let at = egui::pos2(c.x + DOT / 2.0 + 4.0 + if pro { 4.0 } else { 0.0 }, rect.center().y - g.size().y / 2.0);
+        if pro {
+            let tag = egui::Rect::from_min_size(at, g.size()).expand2(egui::vec2(4.0, 1.0));
+            p.rect(tag, 3.0, egui::Color32::TRANSPARENT, egui::Stroke::new(1.0, theme::accent()), egui::StrokeKind::Inside);
+        }
+        p.galley(at, g, if pro { theme::accent() } else { ink });
+    }
+    resp
+}
+
+#[cfg(test)]
+mod bar_tests {
+    #[test]
+    fn the_circle_shows_the_first_letter_of_the_address() {
+        assert_eq!(super::initial("sam@example.com"), "S");
+        assert_eq!(super::initial("_7up@example.com"), "7");
+        assert_eq!(super::initial(""), "?");
+    }
+}

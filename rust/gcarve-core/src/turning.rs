@@ -54,59 +54,78 @@ pub fn generate_turning(op: &Op, tool: &Tool, contours: &[Contour], m: &Material
         z.max(deepest).min(0.0)
     };
     let step = (tool.cut_diameter() * if op.stepover > 0.0 { op.stepover.min(1.0) } else { 0.25 }).max(0.004);
-    let mut turns = ((x1 - x0) / step).ceil().max(1.0) as usize;
-    if turns > MAX_TURNS {
-        res.warnings.push(format!("{}: that stepover means {turns} turns of the blank; cut with {MAX_TURNS}, a wider stepover", op.name));
-        turns = MAX_TURNS;
+    if ((x1 - x0) / step).ceil() as usize > MAX_TURNS {
+        res.warnings.push(format!("{}: that stepover means {} turns of the blank; cut with {MAX_TURNS}, a wider stepover", op.name, ((x1 - x0) / step).ceil()));
     }
-    let n = turns * PER_TURN;
-    let xs: Vec<f64> = (0..=n).map(|k| x0 + (x1 - x0) * k as f64 / n as f64).collect();
-    let goal: Vec<f64> = xs.iter().map(|x| tip(*x)).collect();
+    // the places along the blank a spiral of that step visits (PER_TURN to a turn), and the tip's goal at each
+    let mut grid = |step: f64| -> (usize, Vec<f64>, Vec<f64>) {
+        let turns = (((x1 - x0) / step).ceil().max(1.0) as usize).min(MAX_TURNS);
+        let n = turns * PER_TURN;
+        let xs: Vec<f64> = (0..=n).map(|k| x0 + (x1 - x0) * k as f64 / n as f64).collect();
+        let goal = xs.iter().map(|x| tip(*x)).collect();
+        (turns, xs, goal)
+    };
+    let (turns, xs, goal) = grid(step);
+    // a finishing pass (`allowance` left for it): the passes down rough at 40 % of the bit a turn or more and stay
+    // that much off the shape, then one pass at the stepover takes the rest all the way along
+    let leave = op.allowance.max(0.0);
+    let rough = if leave > 0.0 { Some(grid(step.max(tool.cut_diameter() * 0.4))) } else { None };
     if too_deep {
         res.warnings.push(format!("{}: the profile goes deeper than the blank allows; {CORE} in is left round the axis", op.name));
     }
-    let lowest = goal.iter().copied().fold(0.0, f64::min);
-    if lowest > -1e-6 {
+    if goal.iter().copied().fold(0.0, f64::min) > -1e-6 {
         res.warnings.push(format!("{}: the profile is flat: nothing to turn", op.name));
         return res;
     }
     let circ = std::f64::consts::PI * dia;
-    // at most MAX_PASSES passes: a stepdown too small for the depth is widened
-    let down = step_down(op.stepdown, tool).max(0.005).max(-lowest / MAX_PASSES);
     let mut tp = Toolpath { name: op.name.clone(), tool: -1, feed_xy: tool.feed_xy, feed_z: tool.feed_z, moves: Vec::new(), comp: 0 };
-    let mut level = 0.0;
     let mut at = pt(x0, 0.0);
-    while level > lowest + 1e-9 {
-        let above = level;
-        level = (level - down).max(lowest);
-        // the stretches (whole turns) that still have wood under the pass before
-        let busy: Vec<bool> = (0..turns).map(|t| goal[t * PER_TURN..=(t + 1) * PER_TURN].iter().any(|g| *g < above - 1e-9)).collect();
+    // one pass: the stretches (whole turns) that still have wood under `above`, cut no lower than `level`
+    let mut pass = |tp: &mut Toolpath, (turns, xs, goal): &(usize, Vec<f64>, Vec<f64>), above: f64, level: f64| {
+        let busy: Vec<bool> = (0..*turns).map(|t| goal[t * PER_TURN..=(t + 1) * PER_TURN].iter().any(|g| *g < above - 1e-9)).collect();
         let mut t = 0;
-        while t < turns {
+        while t < *turns {
             if !busy[t] {
                 t += 1;
                 continue;
             }
-            let end = (t..turns).find(|k| !busy[*k]).unwrap_or(turns);
+            let end = (t..*turns).find(|k| !busy[*k]).unwrap_or(*turns);
             let z = |k: usize| goal[k].max(level);
             if !tp.moves.is_empty() {
-                rapid_to(&mut tp, at, Some(m.retract_z));
+                rapid_to(tp, at, Some(m.retract_z));
             }
-            rapid_to(&mut tp, pt(xs[t * PER_TURN], 0.0), Some(m.retract_z));
-            cut_to(&mut tp, pt(xs[t * PER_TURN], 0.0), Some(z(t * PER_TURN)));
+            rapid_to(tp, pt(xs[t * PER_TURN], 0.0), Some(m.retract_z));
+            cut_to(tp, pt(xs[t * PER_TURN], 0.0), Some(z(t * PER_TURN)));
             for turn in t..end {
                 for j in 1..=PER_TURN {
                     let k = turn * PER_TURN + j;
-                    cut_to(&mut tp, pt(xs[k], circ * j as f64 / PER_TURN as f64), Some(z(k)));
+                    cut_to(tp, pt(xs[k], circ * j as f64 / PER_TURN as f64), Some(z(k)));
                 }
                 tp.moves.push(Move::linear(None, Some(0.0), None)); // the seam: the same place on the blank
             }
             // once more round where it stops, so the last step is cut all the way round
-            cut_to(&mut tp, pt(xs[end * PER_TURN], circ), None);
+            cut_to(tp, pt(xs[end * PER_TURN], circ), None);
             tp.moves.push(Move::linear(None, Some(0.0), None));
             at = pt(xs[end * PER_TURN], 0.0);
             t = end;
         }
+    };
+    // the passes down: on the shape itself, or `leave` off it on the roughing grid
+    let down_on = match rough {
+        Some((turns, xs, goal)) => (turns, xs, goal.iter().map(|g| (g + leave).min(0.0)).collect()),
+        None => (turns, xs.clone(), goal.clone()),
+    };
+    let lowest = down_on.2.iter().copied().fold(0.0, f64::min);
+    // at most MAX_PASSES passes: a stepdown too small for the depth is widened
+    let down = step_down(op.stepdown, tool).max(0.005).max(-lowest / MAX_PASSES);
+    let mut level = 0.0;
+    while level > lowest + 1e-9 {
+        let above = level;
+        level = (level - down).max(lowest);
+        pass(&mut tp, &down_on, above, level);
+    }
+    if leave > 0.0 {
+        pass(&mut tp, &(turns, xs, goal), 0.0, f64::MIN);
     }
     if !tp.moves.is_empty() {
         rapid_to(&mut tp, at, Some(m.retract_z));
@@ -220,6 +239,35 @@ mod tests {
         assert!(cut_len > 8.0 && cut_len < 3.0 * 8.5, "{cut_len}");
         // the waist's floor is finished: some move sits on it in its middle
         assert!(r.paths[0].moves.iter().any(|mv| mv.x.is_some_and(|x| (x - 10.0).abs() < 0.2) && mv.z.is_some_and(|z| (z + 0.5).abs() < 1e-6)));
+    }
+
+    #[test]
+    fn a_finishing_pass_roughs_off_the_shape_then_takes_the_rest_in_one_fine_pass() {
+        let (m, t, mut op) = job();
+        op.stepover = 0.1;
+        let line = make_polyline(&[pt(0.0, 5.0), pt(8.0, 5.0), pt(12.0, 4.5), pt(16.0, 5.0), pt(20.0, 5.0)], false);
+        let surface = |x: f64| if !(8.0..=16.0).contains(&x) { 0.0 } else { -0.5 + (x - 12.0).abs() / 8.0 };
+        let plain = generate_turning(&op, &t, std::slice::from_ref(&line), &m);
+        op.allowance = 0.03;
+        let r = generate_turning(&op, &t, &[line], &m);
+        assert!(r.warnings.is_empty(), "{:?}", r.warnings);
+        // the moves before the last time the bit comes down from travel height are roughing: all 0.03 off the shape
+        let mv = &r.paths[0].moves;
+        let last_start = mv.iter().rposition(|v| v.kind == MoveType::Rapid).map(|k| mv[..k].iter().rposition(|v| v.kind == MoveType::Rapid && v.x.is_some()).unwrap()).unwrap();
+        let (mut x, mut lowest_rough, mut lowest) = (0.0, 0.0f64, 0.0f64);
+        for (k, v) in mv.iter().enumerate() {
+            x = v.x.unwrap_or(x);
+            let Some(z) = v.z.filter(|z| v.kind == MoveType::Linear && *z < 0.0) else { continue };
+            if k < last_start {
+                assert!(z >= surface(x) + 0.03 - 2e-3, "roughing stays off the shape: x {x} z {z}");
+                lowest_rough = lowest_rough.min(z);
+            }
+            lowest = lowest.min(z);
+        }
+        assert!((lowest_rough + 0.47).abs() < 2e-3 && (lowest + 0.5).abs() < 2e-3, "{lowest_rough} {lowest}");
+        // roughing at 40 % of the bit a turn instead of 10 %: fewer turns in all than cutting every pass fine
+        let turns = |r: &CamResult| r.paths[0].moves.iter().filter(|v| v.x.is_none() && v.z.is_none() && v.y == Some(0.0)).count();
+        assert!(turns(&r) < turns(&plain), "{} {}", turns(&r), turns(&plain));
     }
 
     #[test]

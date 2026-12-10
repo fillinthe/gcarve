@@ -7,6 +7,11 @@
 # Windows has; Homebrew's links the UCRT, missing on Windows 7/8.1 without update KB2999226.
 # -> rust/packaging/out/GCarve-<version>-Windows-<variant>.zip (gcarve.exe, README.txt, run-tests.cmd, samples\)
 . "$(dirname "$0")/../env.sh"
+# win7 builds load at their fixed address: moved by Windows (ASLR) their thread-local block is not found and the
+# program dies at start (0xC0000005) on real Windows; Wine never moves a program, so wine-test can't see it
+# (found by the GSketch session on a Windows 11 laptop, 2026-12-10; 0.1.58 and earlier have the flag set).
+# The flag is cleared in the finished program (the build image's linker has no --disable-dynamicbase).
+NOASLR='import struct,sys;p=sys.argv[1];b=bytearray(open(p,"rb").read());o=struct.unpack_from("<I",b,60)[0]+24+70;v=struct.unpack_from("<H",b,o)[0];struct.pack_into("<H",b,o,v&~0x60);open(p,"wb").write(b)'
 VARIANT="${1:-x64}"; EXTRA=""
 HERE="$PKG/windows"
 case "$VARIANT" in
@@ -45,7 +50,9 @@ STAGE="$OUT/$NAME"; rm -rf "$STAGE" "$STAGE.zip"; mkdir -p "$STAGE/samples"
 cp "$EXE" "$STAGE/gcarve.exe"
 case $VARIANT in win7-*)  # combase.dll -> ole32.dll, then fail if any Windows 8+ DLL is still imported
   python3 "$HERE/imports.py" "$STAGE/gcarve.exe" --fix-combase > "$OBJ/imports.txt" || { cat "$OBJ/imports.txt"; exit 1; }
-  tail -1 "$OBJ/imports.txt" ;;
+  tail -1 "$OBJ/imports.txt"
+  python3 -I -c "$NOASLR" "$STAGE/gcarve.exe"  # DYNAMIC_BASE and HIGH_ENTROPY_VA off
+  python3 -I -c "import struct,sys;b=open(sys.argv[1],'rb').read();o=struct.unpack_from('<I',b,60)[0]+24;sys.exit(struct.unpack_from('<H',b,o+70)[0]&0x40)" "$STAGE/gcarve.exe" || { echo "win7 build has ASLR on: it won't start on real Windows"; exit 1; } ;;
 esac
 cp "$HERE/run-tests.cmd" "$STAGE/"
 sed "s/@VARIANT@/$VARIANT/" "$HERE/README.txt" > "$STAGE/README.txt"

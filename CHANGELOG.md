@@ -2,6 +2,26 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/fillinthe/gcarve/releases).
 
+## 0.1.59 (2026-12-10)
+
+Fixes
+- Windows 7 / 8 downloads (64-bit and 32-bit) could stop right at start on some PCs. They are built differently now. If GCarve never opened for you from one of those two files, download it again.
+- The Cut Plan label said "in in" for inches.
+
+New
+- Cut Plan: a part's line can go on with "grain" (its length follows the sheet's grain) and the edges to band (L for each long edge, W for each short one, or all); the total length of edge banding shows with the shopping list. "For a table saw" lays the parts out with straight cuts right across only. "Print the list…" opens a page with what to buy, the parts, a picture of every sheet and, for a table saw, the cuts in order.
+- Rotary turning: "Left for a finishing pass". The passes down rough faster and stay that far off the shape, then one fine pass cleans it.
+- The drawing tools at the left can be dragged into another order. View › Reset Layout puts them back.
+- PDF files: live text comes in as editable text, at its place, size and angle, set in GCarve's font (the file's own fonts are not read).
+- DXF files that hold only filled areas: fills with ellipse or spline edges come in too.
+- 316 Woodpeckers (Ultra-Shear) router bits in the bit catalog.
+- The top bar has an account button (Sign in, or your initial once signed in) and shows "Update GCarve" when a newer version is out. The update box says "Install update", then "Restart to use it."
+- AI assistants (Help › AI Assistants…) can make a cut plan and set a profile's offset from the line.
+
+Changed
+- Every part of the app is translated again in all 11 languages (184 newer texts were English only).
+- The Mac download opens in a tidier installer window.
+
 ## 0.1.58 (2026-12-08)
 
 Fixes

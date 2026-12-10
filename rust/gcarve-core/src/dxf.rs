@@ -251,7 +251,8 @@ fn import(text: &str, keep_text: bool) -> ImportResult {
     ImportResult { contours, layers, note, texts: texts.unwrap_or_default(), images: Vec::new(), groups: Vec::new() }
 }
 
-/// Boundary loops of a HATCH (closed polylines, and chains of line / arc edges), in the entity's own coordinates.
+/// Boundary loops of a HATCH (closed polylines, and chains of line / arc / ellipse / spline edges), in the entity's
+/// own coordinates.
 fn hatch_loops(e: &Entity) -> Vec<Contour> {
     let mut loops = Vec::new();
     let mut i = 0;
@@ -302,6 +303,39 @@ fn hatch_loops(e: &Entity) -> Vec<Contour> {
                 }
                 let kind = atoi(&e[i].1);
                 i += 1;
+                if kind == 4 {
+                    // spline edge: 94 degree, 73 / 74 flags, 95 / 96 counts, 40 knots, 10 20 control points, 42
+                    // weights, then (newer files) 97 fit count with 11 21 fit points and 12 22 / 13 23 tangents;
+                    // read as a SPLINE entity is (71 degree, 41 weights)
+                    let mut sp: Entity = Vec::new();
+                    while i < e.len() && matches!(e[i].0, 94 | 73 | 74 | 95 | 96 | 40 | 10 | 20 | 42) {
+                        sp.push((match e[i].0 { 94 => 71, 42 => 41, 73 | 74 | 95 | 96 => 0, c => c }, e[i].1.clone()));
+                        i += 1;
+                    }
+                    if i < e.len() && e[i].0 == 97 {
+                        i += 1;
+                        while i < e.len() && matches!(e[i].0, 11 | 21 | 12 | 22 | 13 | 23) {
+                            if matches!(e[i].0, 11 | 21) {
+                                sp.push(e[i].clone());
+                            }
+                            i += 1;
+                        }
+                    }
+                    match spline_points(&sp) {
+                        Some((pts, _)) => {
+                            for (k, p) in pts.iter().enumerate() {
+                                if !have {
+                                    b.start(*p);
+                                    have = true;
+                                } else if k > 0 || (b.cur().x - p.x).hypot(b.cur().y - p.y) > 1e-9 {
+                                    b.line(*p);
+                                }
+                            }
+                        }
+                        None => ok = false,
+                    }
+                    continue;
+                }
                 let mut f = std::collections::HashMap::new();
                 while i < e.len() && e[i].0 != 72 && e[i].0 != 92 && e[i].0 != 97 {
                     f.insert(e[i].0, atof(&e[i].1));
@@ -326,7 +360,27 @@ fn hatch_loops(e: &Entity) -> Vec<Contour> {
                         }
                         b.arc(g(10), g(20), r, r, 0.0, a1, sweep);
                     }
-                    _ => ok = false, // ellipse / spline edges: not read
+                    3 => {
+                        // ellipse edge: centre, major axis end (from the centre), minor / major, angles in degrees
+                        let (mx, my) = (g(11), g(21));
+                        let rx = mx.hypot(my);
+                        let ry = rx * g(40).clamp(1e-6, 1.0e6);
+                        let (a1, a2, phi) = (g(50).to_radians(), g(51).to_radians(), my.atan2(mx));
+                        let sweep = if g(73) != 0.0 { (a2 - a1).rem_euclid(2.0 * PI) } else { -(a1 - a2).rem_euclid(2.0 * PI) };
+                        let sweep = if sweep.abs() < 1e-9 { 2.0 * PI } else { sweep };
+                        if rx <= 0.0 {
+                            ok = false;
+                            continue;
+                        }
+                        if !have {
+                            let (sp, cp) = phi.sin_cos();
+                            let (x, y) = (rx * a1.cos(), ry * a1.sin());
+                            b.start(pt(g(10) + cp * x - sp * y, g(20) + sp * x + cp * y));
+                            have = true;
+                        }
+                        b.arc(g(10), g(20), rx, ry, phi, a1, sweep);
+                    }
+                    _ => ok = false,
                 }
             }
             if ok && have && b.c.nodes.len() >= 3 {
@@ -630,6 +684,13 @@ mod curve_tests {
         let r = import_dxf(&format!("0\nSECTION\n2\nENTITIES\n{hatch}0\nENDSEC\n0\nEOF\n"));
         assert_eq!(r.contours.len(), 2, "{}", r.note);
         assert!(r.layers.iter().all(|l| l == "Fill") && r.note.contains("only filled areas") && !r.note.contains("skipped"), "{}", r.note);
+        // a boundary of a half ellipse (2 × 1, on the X axis) closed by a spline edge along its flat side
+        let oval = "0\nHATCH\n8\nFill\n91\n1\n92\n1\n93\n2\n72\n3\n10\n2\n20\n0\n11\n2\n21\n0\n40\n0.5\n50\n0\n51\n180\n73\n1\n\
+72\n4\n94\n1\n73\n0\n74\n0\n95\n4\n96\n2\n40\n0\n40\n0\n40\n1\n40\n1\n10\n0\n20\n0\n10\n4\n20\n0\n97\n0\n97\n0\n75\n0\n76\n1\n";
+        let r = import_dxf(&format!("0\nSECTION\n2\nENTITIES\n{oval}0\nENDSEC\n0\nEOF\n"));
+        assert_eq!(r.contours.len(), 1, "{}", r.note);
+        let b = crate::geom::bounds(&r.contours[0]);
+        assert!(r.contours[0].closed && (b.w() - 4.0).abs() < 1e-6 && (b.h() - 1.0).abs() < 1e-3 && b.y0.abs() < 1e-9, "{b:?}");
         // with outlines present the hatch is still just skipped (it would double every cut)
         let r = import_dxf(&format!("0\nSECTION\n2\nENTITIES\n0\nLINE\n8\nA\n10\n0\n20\n0\n11\n1\n21\n1\n{hatch}0\nENDSEC\n0\nEOF\n"));
         assert_eq!(r.contours.len(), 1);

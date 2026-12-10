@@ -2,7 +2,8 @@
 //! width, quantity — becomes one rectangle per part (copies for the quantity) on the "Cut list" layer, each with its
 //! name as editable text on "Part labels" inside it (part and label grouped). The app then nests them across as many sheets as they need.
 //! Columns are found by their heading (name / part, length / height, width, qty / quantity / count); without
-//! headings the order is name, length, width, quantity. Numbers take units like any field ("600mm", "23 1/2").
+//! headings the order is name, length, width, quantity, grain, edge banding. Grain = any word but "no": the part's
+//! length must follow the sheet's grain. Edge banding = L for each long edge, W for each short one, or "all". Numbers take units like any field ("600mm", "23 1/2").
 
 #[allow(unused_imports)] // a file may only use it under one cfg
 use gcarve_ui::i18n;
@@ -15,6 +16,21 @@ pub struct Part {
     pub length: f64,
     pub width: f64,
     pub qty: usize,
+    /// its length must run along the sheet's long side (Cut Plan)
+    pub grain: bool,
+    /// edges to band: how many of the two long ones, how many of the two short ones
+    pub band: (u8, u8),
+}
+
+/// "L" for each long edge to band, "W" for each short one, or "all"; None = not understood
+fn band(cell: &str) -> Option<(u8, u8)> {
+    let c = cell.trim().to_lowercase();
+    if c == "all" || c == "4" {
+        return Some((2, 2));
+    }
+    let n = |ch: char| c.chars().filter(|x| *x == ch).count() as u8;
+    let (l, w) = (n('l'), n('w'));
+    (l <= 2 && w <= 2 && c.chars().all(|x| "lw +,/".contains(x))).then_some((l, w))
 }
 
 /// The parts in `text` (inches through the document's units); Err says what is wrong with which line.
@@ -26,6 +42,7 @@ pub fn parse(doc: &Document, text: &str) -> Result<Vec<Part>, String> {
     let head = cells(first).iter().map(|c| c.to_lowercase()).collect::<Vec<_>>();
     let find = |names: &[&str]| head.iter().position(|h| names.iter().any(|n| h == n || h.starts_with(n)));
     let (ni, li, wi, qi) = (find(&["name", "part", "description", "label"]), find(&["length", "len", "height", "long"]), find(&["width", "wide"]), find(&["qty", "quantity", "count", "pcs", "number"]));
+    let (gi, bi) = if li.is_some() && wi.is_some() { (find(&["grain"]), find(&["band", "edge"])) } else { (Some(4), Some(5)) };
     let has_head = li.is_some() && wi.is_some();
     let (ni, li, wi, qi) = if has_head { (ni, li.unwrap(), wi.unwrap(), qi) } else { (Some(0), 1, 2, Some(3)) };
     let mut parts = Vec::new();
@@ -42,7 +59,9 @@ pub fn parse(doc: &Document, text: &str) -> Result<Vec<Part>, String> {
             return Err(format!("line {}: quantity must be 1 to 500", n + 1));
         }
         let name = ni.map(|i| get(i).to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| format!("Part {}", parts.len() + 1));
-        parts.push(Part { name, length, width, qty: qty.round() as usize });
+        let grain = gi.is_some_and(|i| !matches!(get(i).to_lowercase().as_str(), "" | "n" | "no" | "0" | "-"));
+        let band = bi.map_or(Some((0, 0)), |i| band(get(i))).ok_or_else(|| i18n::tf("line {n}: edge banding is L for each long edge, W for each short one, or all", &[("n", &(n + 1))]))?;
+        parts.push(Part { name, length, width, qty: qty.round() as usize, grain, band });
     }
     if parts.is_empty() {
         return Err(i18n::t("no parts found under the headings").into());
@@ -111,6 +130,12 @@ mod tests {
         let plain = super::parse(&doc, "Door\t20\t15\t4").unwrap();
         assert_eq!((plain[0].width, plain[0].qty), (15.0, 4));
         assert!(super::parse(&doc, "Part,Length,Width\nBad,ten,5").is_err());
+        // grain and edge banding: columns five and six, or by their headings
+        let more = super::parse(&doc, "Side, 30, 11, 2, grain, LLW\nTop, 24, 11, 1, , all\nBack, 24, 30").unwrap();
+        assert_eq!((more[0].grain, more[0].band, more[1].grain, more[1].band, more[2].band), (true, (2, 1), false, (2, 2), (0, 0)));
+        let headed = super::parse(&doc, "Part,Length,Width,Edge banding,Grain\nSide,30,11,L,yes").unwrap();
+        assert_eq!((headed[0].grain, headed[0].band), (true, (1, 0)));
+        assert!(super::parse(&doc, "Side, 30, 11, 2, , LLL").unwrap_err().contains("edge banding"));
         let mut d = doc.clone();
         let ids = super::add(&mut d, &parts);
         assert_eq!(d.shapes.iter().filter(|s| ids.contains(&s.id) && s.text == 0).count(), 4, "2 sides + top + shelf");

@@ -22,6 +22,10 @@ pub fn index(doc: &Document) -> usize {
 pub fn name(doc: &Document) -> &'static str {
     NAMES[index(doc)]
 }
+/// the unit spelled out, for sentences ("sizes in inches")
+pub fn long_name(doc: &Document) -> &'static str {
+    [i18n::t("inches"), i18n::t("feet"), "mm"][index(doc)]
+}
 /// Feeds are shown in mm/min in a mm project, else in/min (the document keeps in/min).
 pub fn rate_name(doc: &Document) -> &'static str {
     if index(doc) == 2 { "mm/min" } else { "in/min" }

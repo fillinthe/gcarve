@@ -760,9 +760,19 @@ pub struct GrblStreamer {
     buf_used: usize,
     running: bool,
     error: String,
+    /// bytes allowed in flight; 0 = the controller's RX buffer. A link that paces the controller itself (its own thread
+    /// counting characters) takes a bigger look-ahead so lines don't wait for the app's next frame
+    window: usize,
 }
 
 impl GrblStreamer {
+    /// bytes this side hands out ahead of the controller's answers (0 = its RX buffer)
+    pub fn set_window(&mut self, bytes: usize) {
+        self.window = bytes;
+    }
+    fn cap(&self) -> usize {
+        if self.window == 0 { RX_BUFFER - 1 } else { self.window }
+    }
     /// comments/blank lines are dropped before sending
     /// An M6 line is never sent (grbl 1.1 refuses it, error:20): the stream stops there for a manual change.
     pub fn load<S: AsRef<str>>(&mut self, lines: &[S]) {
@@ -800,7 +810,7 @@ impl GrblStreamer {
     }
     /// free bytes in the controller's input buffer, by our count
     pub fn room(&self) -> usize {
-        (RX_BUFFER - 1).saturating_sub(self.buf_used)
+        self.cap().saturating_sub(self.buf_used)
     }
     /// One of our own lines (not the program's) written to the controller: it takes buffer room and gets one reply.
     pub fn foreign_line(&mut self, len_with_newline: usize) {
@@ -834,7 +844,7 @@ impl GrblStreamer {
                 break;
             }
             let need = self.lines[self.next].len() + 1;
-            if self.buf_used + need > RX_BUFFER - 1 {
+            if self.buf_used + need > self.cap() {
                 break;
             }
             out += &self.lines[self.next];

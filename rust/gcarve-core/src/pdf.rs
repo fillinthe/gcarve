@@ -8,13 +8,13 @@
 //! stream as content (`loose_streams`).
 //!
 //! ponytail: no encryption, no cross-reference parsing (objects are found by scanning, the newest copy of a number
-//! wins), no fonts (live text is skipped), no images, clip paths ignored (clipped artwork comes in whole), patterns
+//! wins), no fonts (live text comes in as editable text in the app's own font, see `Reader::show`), no images, clip paths ignored (clipped artwork comes in whole), patterns
 //! and shadings skipped. A real xref / incremental-update reader when a customer file needs it.
 
 use std::collections::HashMap;
 
 use crate::geom::{bounds, pt, Affine, Builder, Contour, Rect};
-use crate::svg::ImportResult;
+use crate::svg::{ImportResult, ImportText};
 
 const MAX_STREAM: usize = 64 << 20; // decoded bytes per stream
 const MAX_DEPTH: usize = 12; // forms inside forms
@@ -158,10 +158,15 @@ fn resolve<'a>(objs: &'a HashMap<u32, Obj>, value: &'a str) -> &'a str {
 
 /// Name → object number of the XObjects a page or form may draw.
 fn xobjects(objs: &HashMap<u32, Obj>, dict: &str) -> HashMap<String, u32> {
+    resources(objs, dict, "/XObject")
+}
+
+/// Name → object number of one kind of resource ("/XObject", "/Font") of a page or form.
+fn resources(objs: &HashMap<u32, Obj>, dict: &str, kind: &str) -> HashMap<String, u32> {
     let mut out = HashMap::new();
     let Some(res) = value_after(dict, "/Resources") else { return out };
     let res = resolve(objs, res);
-    let Some(x) = value_after(res, "/XObject") else { return out };
+    let Some(x) = value_after(res, kind) else { return out };
     let x = resolve(objs, x);
     // "/Name 12 0 R" entries (names may touch the next token: "/G1 5 0 R/G2 6 0 R")
     let spaced = x.replace('/', " /").replace("<<", " ").replace(">>", " ");
@@ -182,9 +187,149 @@ struct Reader<'a> {
     any: HashMap<String, u32>,
     out: Vec<Contour>,
     visits: usize,
+    /// live text met so far: anchor and height still in points
+    texts: Vec<ImportText>,
+    /// the fonts of the page or form being read (resource name → object), and each font's code table once read
+    fonts: HashMap<String, u32>,
+    codes: HashMap<u32, Option<Codes>>,
+}
+
+/// How a font's string bytes become text: bytes per code, and code → text from its /ToUnicode table (empty = the
+/// bytes are Latin-1 text already).
+struct Codes {
+    bytes: usize,
+    map: HashMap<u32, String>,
+}
+
+/// The hex strings ("<0041>") in a piece of a CMap, as their bytes.
+fn hexes(s: &str) -> Vec<Vec<u8>> {
+    s.split('<').skip(1).filter_map(|t| t.split('>').next()).map(unhex).collect()
+}
+
+fn unhex(t: &str) -> Vec<u8> {
+    let d: Vec<u8> = t.bytes().filter_map(|c| (c as char).to_digit(16).map(|v| v as u8)).collect();
+    d.chunks(2).map(|c| c[0] << 4 | c.get(1).copied().unwrap_or(0)).collect()
+}
+
+fn code(b: &[u8]) -> u32 {
+    b.iter().take(4).fold(0, |v, c| v << 8 | u32::from(*c))
+}
+
+fn utf16(b: &[u8]) -> String {
+    String::from_utf16_lossy(&b.chunks(2).map(|c| u16::from(c[0]) << 8 | u16::from(c.get(1).copied().unwrap_or(0))).collect::<Vec<_>>())
+}
+
+/// A font's /ToUnicode CMap: `bfchar` pairs and `bfrange` runs (to one start value or a list).
+fn cmap(text: &str) -> Codes {
+    let mut c = Codes { bytes: 1, map: HashMap::new() };
+    for part in text.split("beginbfchar").skip(1) {
+        let h = hexes(part.split("endbfchar").next().unwrap_or(""));
+        for p in h.chunks(2).filter(|p| p.len() == 2) {
+            c.bytes = p[0].len().clamp(1, 2);
+            c.map.insert(code(&p[0]), utf16(&p[1]));
+        }
+    }
+    for part in text.split("beginbfrange").skip(1) {
+        for line in part.split("endbfrange").next().unwrap_or("").lines() {
+            let h = hexes(line);
+            if h.len() < 3 {
+                continue;
+            }
+            c.bytes = h[0].len().clamp(1, 2);
+            let (lo, hi) = (code(&h[0]), code(&h[1]).min(code(&h[0]) + 4096));
+            for k in lo..=hi {
+                let to = if line.contains('[') {
+                    h.get(2 + (k - lo) as usize).map(|b| utf16(b))
+                } else {
+                    let first = utf16(&h[2]);
+                    let mut ch: Vec<char> = first.chars().collect();
+                    ch.pop().and_then(|l| char::from_u32(l as u32 + (k - lo))).map(|l| ch.iter().chain([&l]).collect())
+                };
+                if let Some(t) = to {
+                    c.map.insert(k, t);
+                }
+            }
+        }
+    }
+    c
+}
+
+/// The text matrix state inside BT … ET.
+#[derive(Clone, Copy, Default)]
+struct TextState {
+    tm: Affine,
+    line: Affine,
+    size: f64,
+    lead: f64,
+    font: u32,
+    /// the text item this block is still writing on (index into `Reader::texts`) and where the next letter of it
+    /// is expected (points, page space)
+    run: Option<(usize, crate::geom::Pt)>,
 }
 
 impl Reader<'_> {
+    /// One shown string (Tj / TJ / ' / "): decoded with its font's table and kept as text at the place the text
+    /// matrix gives it. The font itself is not read: the app sets the words in its own font at that height, so
+    /// widths differ. Strings that carry on along the same line (word by word, letter by letter) join into one
+    /// text. ponytail: widths are guessed at half the size a letter; the font's /Widths if joined lines come out
+    /// with wrong spaces.
+    fn show(&mut self, parts: &[Option<Vec<u8>>], ctm: &Affine, t: &mut TextState) {
+        let objs = self.objs;
+        let codes = self.codes.entry(t.font).or_insert_with(|| {
+            // a font the resources don't name (damaged or inherited): plain text is still read
+            let Some(dict) = objs.get(&t.font).map(|o| &o.dict) else { return Some(Codes { bytes: 1, map: HashMap::new() }) };
+            match value_after(dict, "/ToUnicode").map(refs).and_then(|r| objs.get(r.first()?)).and_then(|o| o.stream.as_deref()) {
+                Some(data) => Some(cmap(&String::from_utf8_lossy(data))),
+                // two-byte glyph numbers with no table to text: nothing readable
+                None if dict.contains("/Type0") || dict.contains("Identity") => None,
+                None => Some(Codes { bytes: 1, map: HashMap::new() }),
+            }
+        });
+        let Some(codes) = codes else { return };
+        let mut text = String::new();
+        for p in parts {
+            match p {
+                None => text.push(' '),
+                // no table: Latin-1 text, unless the bytes are plainly glyph numbers
+                Some(b) if codes.map.is_empty() => {
+                    if b.iter().any(|c| *c < 0x20 || (0x7f..0xa0).contains(c)) {
+                        return;
+                    }
+                    text.extend(b.iter().map(|c| *c as char));
+                }
+                Some(b) => text.extend(b.chunks(codes.bytes).filter_map(|c| codes.map.get(&code(c)).map(String::as_str))),
+            }
+        }
+        let text: String = text.chars().filter(|c| !c.is_control()).collect();
+        let m = ctm.then(&t.tm);
+        let (at, along, up) = (m.apply(pt(0.0, 0.0)), m.apply(pt(1.0, 0.0)), m.apply(pt(0.0, 1.0)));
+        let size = t.size.abs() * (up.x - at.x).hypot(up.y - at.y);
+        let angle = (along.y - at.y).atan2(along.x - at.x).to_degrees();
+        // the matrix moves on by the string's guessed width
+        let n = text.chars().count() as f64;
+        t.tm = t.tm.then(&Affine { e: 0.5 * t.size * n, ..Default::default() });
+        let next = ctm.then(&t.tm).apply(pt(0.0, 0.0));
+        if text.trim().is_empty() || !(0.5..=20_000.0).contains(&size) || self.texts.len() >= 5000 {
+            return;
+        }
+        // carrying on along the line of the text before: one text
+        if let Some((k, want)) = t.run {
+            let prev = &mut self.texts[k];
+            let (dir, dx, dy) = (prev.angle.to_radians(), at.x - want.x, at.y - want.y);
+            let (fwd, off) = (dx * dir.cos() + dy * dir.sin(), dy * dir.cos() - dx * dir.sin());
+            if (prev.height / 0.72 - size).abs() < 0.02 * size && (prev.angle - angle).abs() < 0.5 && off.abs() < 0.2 * size && fwd > -0.7 * size * prev.text.chars().count() as f64 {
+                if fwd > size && !prev.text.ends_with(' ') && !text.starts_with(' ') {
+                    prev.text.push(' ');
+                }
+                prev.text += &text;
+                t.run = Some((k, next));
+                return;
+            }
+        }
+        t.run = Some((self.texts.len(), next));
+        self.texts.push(ImportText { text, at, height: size * 0.72, layer: String::new(), anchor: 0, valign: 0, angle });
+    }
+
     /// Paths painted by one content stream; `ctm` = the transform in force, `names` = its XObjects.
     fn content(&mut self, s: &[u8], mut ctm: Affine, names: &HashMap<String, u32>, depth: usize) {
         self.visits += 1;
@@ -198,6 +343,9 @@ impl Reader<'_> {
         let mut b = Builder::default();
         let mut open = false; // b holds a subpath
         let mut in_text = false;
+        let mut ts = TextState::default();
+        // string operands since the last operator (None = a wide gap inside a TJ array: a space)
+        let mut strs: Vec<Option<Vec<u8>>> = Vec::new();
         let mut i = 0;
         let delim = |c: u8| c.is_ascii_whitespace() || matches!(c, b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%');
         while i < s.len() {
@@ -208,17 +356,47 @@ impl Reader<'_> {
                 b'(' => {
                     // string: balanced parentheses, backslash escapes
                     let mut level = 0;
+                    let mut bytes = Vec::new();
                     while i < s.len() {
+                        let mut keep = level > 0;
                         match s[i] {
-                            b'\\' => i += 1,
+                            b'\\' => {
+                                i += 1;
+                                match s.get(i) {
+                                    Some(d @ b'0'..=b'7') => {
+                                        // up to three octal digits
+                                        let mut v = u32::from(d - b'0');
+                                        while let Some(d @ b'0'..=b'7') = s.get(i + 1).filter(|_| v < 32) {
+                                            v = v * 8 + u32::from(d - b'0');
+                                            i += 1;
+                                        }
+                                        bytes.push(v as u8);
+                                    }
+                                    Some(b'n') => bytes.push(b'\n'),
+                                    Some(b'r' | b'\n' | b'\r' | b'b' | b'f') => {}
+                                    Some(b't') => bytes.push(b' '),
+                                    Some(c) => bytes.push(*c),
+                                    None => {}
+                                }
+                                keep = false;
+                            }
                             b'(' => level += 1,
-                            b')' => level -= 1,
+                            b')' => {
+                                level -= 1;
+                                keep = level > 0;
+                            }
                             _ => {}
+                        }
+                        if keep && bytes.len() < 4096 {
+                            bytes.push(s[i]);
                         }
                         i += 1;
                         if level == 0 {
                             break;
                         }
+                    }
+                    if in_text && strs.len() < 512 {
+                        strs.push(Some(bytes));
                     }
                     nums.clear();
                 }
@@ -241,6 +419,15 @@ impl Reader<'_> {
                 // array brackets keep their numbers (EPS `[1 0 0 1 0 0] concat`)
                 b'[' | b']' => i += 1,
                 // (a stray ')' too: it is a delimiter, so the token branch below would never move past it)
+                // a hex string of shown text: <0048 0065>
+                b'<' if in_text && s.get(i + 1) != Some(&b'<') => {
+                    let end = find(s, i, b">").unwrap_or(s.len());
+                    if strs.len() < 512 {
+                        strs.push(Some(unhex(&String::from_utf8_lossy(&s[i + 1..end.min(i + 8192)]))));
+                    }
+                    i = (end + 1).min(s.len());
+                    nums.clear();
+                }
                 b')' | b'<' | b'>' | b'}' => {
                     i += 1;
                     nums.clear();
@@ -262,6 +449,10 @@ impl Reader<'_> {
                     if let Some(v) = std::str::from_utf8(tok).ok().and_then(|t| t.parse::<f64>().ok()) {
                         if nums.len() < 64 {
                             nums.push(v);
+                        }
+                        // inside a TJ array a big step back to the right is a word space
+                        if in_text && v < -200.0 && matches!(strs.last(), Some(Some(_))) {
+                            strs.push(None);
                         }
                         continue;
                     }
@@ -292,11 +483,47 @@ impl Reader<'_> {
                         t => t,
                     };
                     match tok {
-                        b"BT" => in_text = true,
+                        b"BT" => {
+                            in_text = true;
+                            ts = TextState { size: ts.size, lead: ts.lead, font: ts.font, ..Default::default() };
+                        }
                         b"translate" if n >= 2 => ctm = ctm.then(&Affine { a: 1.0, d: 1.0, e: nums[n - 2], f: nums[n - 1], ..Default::default() }),
                         b"scale" if n >= 2 => ctm = ctm.then(&Affine { a: nums[n - 2], d: nums[n - 1], ..Default::default() }),
                         b"ET" => in_text = false,
-                        _ if in_text => {}
+                        _ if in_text => {
+                            let shift = |t: &mut TextState, x: f64, y: f64| {
+                                t.line = t.line.then(&Affine { e: x, f: y, ..Default::default() });
+                                t.tm = t.line;
+                            };
+                            match tok {
+                                b"Tf" if n >= 1 => {
+                                    ts.size = nums[n - 1];
+                                    ts.font = self.fonts.get(&name).copied().unwrap_or(0);
+                                }
+                                b"TL" if n >= 1 => ts.lead = nums[n - 1],
+                                b"Td" if n >= 2 => shift(&mut ts, nums[n - 2], nums[n - 1]),
+                                b"TD" if n >= 2 => {
+                                    ts.lead = -nums[n - 1];
+                                    shift(&mut ts, nums[n - 2], nums[n - 1]);
+                                }
+                                b"Tm" if n >= 6 => {
+                                    ts.line = Affine { a: nums[n - 6], b: nums[n - 5], c: nums[n - 4], d: nums[n - 3], e: nums[n - 2], f: nums[n - 1] };
+                                    ts.tm = ts.line;
+                                }
+                                b"T*" => {
+                                    let down = -ts.lead;
+                                    shift(&mut ts, 0.0, down);
+                                }
+                                b"Tj" | b"TJ" => self.show(&strs, &ctm, &mut ts),
+                                b"'" | b"\"" => {
+                                    let down = -ts.lead;
+                                    shift(&mut ts, 0.0, down);
+                                    self.show(&strs, &ctm, &mut ts);
+                                }
+                                _ => {}
+                            }
+                            strs.clear();
+                        }
                         b"q" => stack.push(ctm),
                         b"Q" => ctm = stack.pop().unwrap_or(ctm),
                         b"cm" if n >= 6 => {
@@ -348,7 +575,13 @@ impl Reader<'_> {
                                     let m = value_after(&form.dict, "/Matrix").map(numbers).unwrap_or_default();
                                     let fm = if m.len() == 6 { Affine { a: m[0], b: m[1], c: m[2], d: m[3], e: m[4], f: m[5] } } else { Affine { a: 1.0, d: 1.0, ..Default::default() } };
                                     let own = xobjects(objs, &form.dict);
+                                    // a form with fonts of its own reads its text with them
+                                    let fonts = resources(objs, &form.dict, "/Font");
+                                    let outer = if fonts.is_empty() { None } else { Some(std::mem::replace(&mut self.fonts, fonts)) };
                                     self.content(data, ctm.then(&fm), &own, depth + 1); // the form's matrix first, then the page's
+                                    if let Some(f) = outer {
+                                        self.fonts = f;
+                                    }
                                 }
                             }
                         }
@@ -393,7 +626,7 @@ pub fn import_pdf(bytes: &[u8]) -> ImportResult {
         return r;
     }
     let objs = objects(bytes);
-    let mut rd = Reader { objs: &objs, any: HashMap::new(), out: Vec::new(), visits: 0 };
+    let mut rd = Reader { objs: &objs, any: HashMap::new(), out: Vec::new(), visits: 0, texts: Vec::new(), fonts: HashMap::new(), codes: HashMap::new() };
     for o in objs.values() {
         rd.any.extend(xobjects(&objs, &o.dict));
     }
@@ -406,23 +639,25 @@ pub fn import_pdf(bytes: &[u8]) -> ImportResult {
     for n in &pages {
         let page = &objs[*n];
         let names = xobjects(&objs, &page.dict);
-        let before = rd.out.len();
+        let before = rd.out.len() + rd.texts.len();
+        rd.fonts = resources(&objs, &page.dict, "/Font");
         for c in value_after(&page.dict, "/Contents").map(refs).unwrap_or_default() {
             if let Some(data) = objs.get(&c).and_then(|o| o.stream.as_deref()) {
                 rd.content(data, Affine { e: x, ..identity }, &names, 0);
             }
         }
-        if rd.out.len() > before {
+        if rd.out.len() + rd.texts.len() > before {
             let w = value_after(&page.dict, "/MediaBox").map(numbers).filter(|m| m.len() == 4).map_or(612.0, |m| (m[2] - m[0]).abs());
             x += w + 72.0;
         }
     }
-    if rd.out.is_empty() {
+    if rd.out.is_empty() && rd.texts.is_empty() {
         for s in loose_streams(&objs) {
             rd.content(s, identity, &HashMap::new(), 0);
         }
     }
-    finish(rd.out, if find(bytes, 0, b"/Encrypt").is_some() { "The PDF is password-protected." } else { "No vector paths found (the file may hold only pictures or live text: convert text to outlines and save again)." })
+    let texts = std::mem::take(&mut rd.texts);
+    finish(rd.out, texts, if find(bytes, 0, b"/Encrypt").is_some() { "The PDF is password-protected." } else { "No vector paths found (the file may hold only pictures or live text: convert text to outlines and save again)." })
 }
 
 /// EPS (Illustrator, Affinity, CorelDRAW exports; the DOS-binary kind with a preview picture too): the page's
@@ -460,18 +695,18 @@ pub fn import_eps(bytes: &[u8]) -> ImportResult {
         }
     }
     let objs = HashMap::new();
-    let mut rd = Reader { objs: &objs, any: HashMap::new(), out: Vec::new(), visits: 0 };
+    let mut rd = Reader { objs: &objs, any: HashMap::new(), out: Vec::new(), visits: 0, texts: Vec::new(), fonts: HashMap::new(), codes: HashMap::new() };
     rd.content(&body, Affine { a: 1.0, d: 1.0, ..Default::default() }, &HashMap::new(), 0);
-    finish(rd.out, "No vector paths found (the file may hold only pictures or live text, or draw with its own procedures: save as PDF or SVG and open that).")
+    finish(rd.out, Vec::new(), "No vector paths found (the file may hold only pictures or live text, or draw with its own procedures: save as PDF or SVG and open that).")
 }
 
 /// Painted paths (points) → the import: duplicates dropped, inches, artwork's corner at 0, 0.
-fn finish(mut paths: Vec<Contour>, empty: &str) -> ImportResult {
+fn finish(mut paths: Vec<Contour>, mut texts: Vec<ImportText>, empty: &str) -> ImportResult {
     let mut r = ImportResult::default();
     // identical paths drawn twice (fill, then stroke) count once
     let mut seen = std::collections::HashSet::new();
     paths.retain(|c| seen.insert(c.nodes.iter().flat_map(|n| [(n.p.x * 100.0).round() as i64, (n.p.y * 100.0).round() as i64]).chain([i64::from(c.closed)]).collect::<Vec<_>>()));
-    if paths.is_empty() {
+    if paths.is_empty() && texts.is_empty() {
         r.note = empty.into();
         return r;
     }
@@ -479,11 +714,23 @@ fn finish(mut paths: Vec<Contour>, empty: &str) -> ImportResult {
     for c in &paths {
         bb.add_rect(&bounds(c));
     }
+    for t in &texts {
+        bb.add(t.at);
+        bb.add(pt(t.at.x, t.at.y + t.height));
+    }
     // points to inches, artwork's corner to the origin
     let m = Affine { a: 1.0 / 72.0, d: 1.0 / 72.0, e: -bb.x0 / 72.0, f: -bb.y0 / 72.0, ..Default::default() };
     r.contours = paths.iter().map(|c| crate::geom::transformed(c, &m)).collect();
     r.layers = vec![String::new(); r.contours.len()];
-    r.note = format!("{:.2} × {:.2} in of artwork; live text and pictures are not imported", bb.w() / 72.0, bb.h() / 72.0);
+    for t in &mut texts {
+        (t.at, t.height) = (m.apply(t.at), t.height / 72.0);
+    }
+    r.note = if texts.is_empty() {
+        format!("{:.2} × {:.2} in of artwork; live text and pictures are not imported", bb.w() / 72.0, bb.h() / 72.0)
+    } else {
+        format!("{:.2} × {:.2} in of artwork; {} text(s) came in as editable text in GCarve's font (the file's fonts are not read); pictures are not imported", bb.w() / 72.0, bb.h() / 72.0, texts.len())
+    };
+    r.texts = texts;
     r
 }
 
@@ -579,6 +826,38 @@ mod tests {
         assert!(import_pdf(&pdf_with(b"BT (hello) Tj ET", false)).note.contains("No vector paths"));
     }
 
+    /// a page with two fonts: F1 plain, F2 two-byte codes with a /ToUnicode table
+    fn pdf_text(content: &str) -> Vec<u8> {
+        let cmap = "/CIDInit /ProcSet findresource begin\nbegincmap\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n2 beginbfchar\n<0003> <0020>\n<0010> <00E9>\nendbfchar\n1 beginbfrange\n<0024> <003D> <0041>\nendbfrange\nendcmap";
+        let mut f = b"%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n".to_vec();
+        f.extend(b"3 0 obj\n<< /Type /Page /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 6 0 R /F2 7 0 R >> >> >>\nendobj\n");
+        f.extend(format!("4 0 obj\n<< /Length {} >>\nstream\n{content}\nendstream\nendobj\n", content.len()).bytes());
+        f.extend(b"6 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n");
+        f.extend(b"7 0 obj\n<< /Type /Font /Subtype /Type0 /Encoding /Identity-H /ToUnicode 8 0 R >>\nendobj\n");
+        f.extend(format!("8 0 obj\n<< /Length {} >>\nstream\n{cmap}\nendstream\nendobj\n%%EOF\n", cmap.len()).bytes());
+        f
+    }
+
+    #[test]
+    fn live_text_comes_in_as_text_at_its_place_size_and_angle() {
+        // a 1 in square; "Hello (World)" at 1 in, 2 in, 36 pt, shown in two pieces along one line; a second line a
+        // TD below; two-byte text through its table ("CAFé" + a TJ gap + "BAD"); a line turned 90°
+        let r = import_pdf(&pdf_text("72 72 72 72 re S\nBT /F1 36 Tf 72 144 Td (Hello \\(Wor) Tj (ld\\)) Tj 0 -40 TD (Second \\101) Tj ET\nBT /F2 18 Tf 1 0 0 1 72 300 Tm [<0026 0024 0029> <0010> -300 <0025 0024 0027>] TJ ET\nBT /F1 12 Tf 0 1 -1 0 300 72 Tm (Up) Tj ET"));
+        let t = &r.texts;
+        assert_eq!(t.iter().map(|t| t.text.as_str()).collect::<Vec<_>>(), ["Hello (World)", "Second A", "CAFé BAD", "Up"], "{}", r.note);
+        // the square's corner is the artwork's corner: 72 pt = 1 in off the page corner
+        assert!((t[0].at.x - 0.0).abs() < 1e-6 && (t[0].at.y - 1.0).abs() < 1e-6, "{:?}", t[0].at);
+        assert!((t[0].height - 0.36).abs() < 1e-6 && (t[1].at.y - (104.0 - 72.0) / 72.0).abs() < 1e-6);
+        assert!((t[2].height - 0.18).abs() < 1e-6 && (t[3].angle - 90.0).abs() < 1e-6 && t[0].angle == 0.0);
+        assert_eq!(r.contours.len(), 1);
+        assert!(r.note.contains("4 text(s)"), "{}", r.note);
+        // only text: still an import; glyph numbers with no table to text are left out
+        let only = import_pdf(&pdf_text("BT /F1 12 Tf 100 100 Td (Just words) Tj ET"));
+        assert!(only.contours.is_empty() && only.texts[0].text == "Just words" && only.texts[0].at.x.abs() < 1e-9);
+        let bare = import_pdf(&pdf_text("BT /F1 12 Tf 10 10 Td (\\001\\002) Tj ET"));
+        assert!(bare.texts.is_empty());
+    }
+
     #[test]
     fn stray_delimiters_in_a_damaged_stream_do_not_hang() {
         // a ")" outside a string, "}" and "]" runs, binary junk: must return, not loop
@@ -639,6 +918,9 @@ mod survey {
         let bytes = std::fs::read(&path).unwrap();
         let r = if path.to_ascii_lowercase().ends_with(".eps") { super::import_eps(&bytes) } else { super::import_pdf(&bytes) };
         println!("{}: {} paths; {}", path, r.contours.len(), r.note);
+        for t in &r.texts {
+            println!("  text {:?} at {:.3}, {:.3} height {:.3} angle {:.1}", t.text, t.at.x, t.at.y, t.height, t.angle);
+        }
         for c in r.contours.iter().take(12) {
             let b = crate::geom::bounds(c);
             println!("  {} nodes {} x {:.3}..{:.3} y {:.3}..{:.3}", c.nodes.len(), if c.closed { "closed" } else { "open" }, b.x0, b.x1, b.y0, b.y1);

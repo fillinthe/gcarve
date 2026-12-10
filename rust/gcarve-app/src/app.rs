@@ -1209,6 +1209,7 @@ impl App {
                 // the stock interface again: tabs in their order, both side columns shown, every list unfolded
                 self.shell.tab_order = [0, 1, 2];
                 crate::store::remove("taborder");
+                gcarve_ui::rail::reset_order(&mut self.shell.rail_order);
                 (self.left_open, self.right_open) = (true, true);
                 self.shell.folded.clear();
                 self.status = i18n::t("The layout is back to how it started.").into();
@@ -1572,6 +1573,12 @@ impl eframe::App for App {
                 let kind = self.canvas.doc.ops.last().map_or(String::new(), |o| format!("{:?}", o.kind));
                 self.cloud.event_detail("toolpath", &kind);
             }
+        }
+        // screenshots of the signed-in look with a made-up account (no real one on the screen): GCARVE_SHOT_ACCOUNT=pro|free
+        #[cfg(all(feature = "screenshot", not(target_arch = "wasm32")))]
+        if let Ok(plan) = std::env::var("GCARVE_SHOT_ACCOUNT") {
+            self.cloud.user = Some(gcarve_ui::cloud::User { email: "maker@example.com".into(), role: "user".into() });
+            self.cloud.ent.plan = plan;
         }
         #[cfg(all(feature = "screenshot", not(target_arch = "wasm32")))]
         crate::shot::tick(&ctx, self.frame);
@@ -2036,7 +2043,7 @@ impl eframe::App for App {
         }
         // previews may hold only some toolpaths while drawing: Export works them all out
         let can_export = !self.canvas.doc.ops.is_empty();
-        shell::mode_bar(ui, &mut self.shell, self.mode, &title, &self.canvas, can_export, cfg!(all(target_os = "macos", not(test))));
+        shell::mode_bar(ui, &mut self.shell, self.mode, &title, &self.canvas, can_export, &self.cloud);
 
         egui::Panel::bottom("status").frame(egui::Frame::new().fill(theme::bg())).show(ui, |ui| {
             let message = if self.simulating() && self.player.ready() { self.player.info.clone() } else { self.message.clone() };
@@ -3218,6 +3225,12 @@ impl crate::mcp::McpApp for McpHost<'_> {
     fn save(&mut self, _path: Option<&str>) -> Result<String, String> {
         Err("not in the browser".into())
     }
+    fn new_drawing(&mut self, name: &str) {
+        self.0.open_target();
+        self.0.name = name.to_string();
+        self.0.gen_rev = self.0.canvas.rev.wrapping_sub(1);
+        self.0.shell.push("zoom:board");
+    }
 }
 
 /// macOS 26: once the window is being taken down, AppKit's Touch Bar bookkeeping can throw ("Cannot remove an
@@ -3263,6 +3276,11 @@ impl App {
     #[cfg(test)]
     pub(crate) fn test_canvas_rect(&self) -> egui::Rect {
         self.shell.canvas_rect
+    }
+    /// the drawing tool in hand, as its command id
+    #[cfg(test)]
+    pub(crate) fn test_tool(&self) -> &'static str {
+        tool_id(self.canvas.tool)
     }
     pub(crate) fn test_doc(&self) -> gcarve_core::document::Document {
         self.canvas.doc.clone()
