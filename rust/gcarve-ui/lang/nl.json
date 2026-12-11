@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} is geïnstalleerd. Start opnieuw om hem te gebruiken.",
 "{app} could not open its window.": "{app} kon zijn venster niet openen.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Meestal ontbreekt het grafische stuurprogramma of is het te oud ({app} heeft OpenGL 2 nodig). Werk het grafische stuurprogramma bij of gebruik {app} in je browser. Blijft het gebeuren, stuur ons dan deze melding:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} is onverwacht gestopt. Start het opnieuw; dan biedt het aan ons een rapport te sturen."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} is onverwacht gestopt. Start het opnieuw; dan biedt het aan ons een rapport te sturen.",
+"Tools": "Gereedschappen",
+"Change a keyboard shortcut": "Een sneltoets wijzigen",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Bewerken › Sneltoetsen wijzigen… toont elke opdracht met zijn toets. Klik op een toets en druk dan op de nieuwe; Esc annuleert. Wissen laat een opdracht zonder toets, Herstellen geeft één opdracht zijn eigen toets terug en Alles naar standaard herstellen geeft ze allemaal terug. Een toets die een andere opdracht al heeft, wordt geweigerd, met de keuze om hem hier te gebruiken. Menu’s en tooltips tonen uw toetsen, die op deze computer worden bewaard.",
+"Buttons, wheel and speeds are in Preferences.": "Knoppen, wiel en snelheden staan in Voorkeuren.",
+"Keyboard": "Toetsenbord",
+"Change Keyboard Shortcuts…": "Sneltoetsen wijzigen…",
+"Search": "Zoeken",
+"Reset all to defaults": "Alles naar standaard herstellen",
+"Click a shortcut, then press the new keys. Esc cancels.": "Klik op een sneltoets en druk dan op de nieuwe toetsen. Esc annuleert.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} is gereserveerd voor het systeem of voor typen en kan niet worden gekozen.",
+"{key} is used by “{name}”.": "{key} wordt gebruikt door “{name}”.",
+"Use it here instead": "Hier gebruiken",
+"Press the new keys…": "Druk op de nieuwe toetsen…",
+"None": "Geen",
+"Reset": "Herstellen"
 }

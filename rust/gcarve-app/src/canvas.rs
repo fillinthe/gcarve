@@ -1128,15 +1128,9 @@ impl Canvas {
             }
         }
         let pressed = |k: egui::Key| events.iter().any(|e| matches!(e, egui::Event::Key { key, pressed: true, .. } if *key == k));
+        // undo / redo, select all, duplicate, group and the tool letters are commands with keys the user can
+        // change: the app runs them (`App::shortcuts`, gcarve_ui::keymap) before this
         if mods.command {
-            if pressed(egui::Key::Z) {
-                if mods.shift { self.redo() } else { self.undo() }
-            }
-            if pressed(egui::Key::A) { self.select_all() }
-            if pressed(egui::Key::D) { self.duplicate() }
-            if pressed(egui::Key::G) {
-                if mods.shift { self.ungroup_selection() } else { self.group_selection() }
-            }
             return;
         }
         if pressed(egui::Key::Delete) || pressed(egui::Key::Backspace) {
@@ -1165,12 +1159,7 @@ impl Canvas {
         if mods.alt || mods.ctrl {
             return;
         }
-        for (t, _, k) in Tool::ALL {
-            if pressed(k) {
-                self.set_tool(t);
-            }
-        }
-        if pressed(egui::Key::F) {
+        if pressed(egui::Key::F) && !gcarve_ui::keymap::taken("F") {
             self.view = None;
         }
     }

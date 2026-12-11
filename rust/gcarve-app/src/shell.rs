@@ -496,7 +496,9 @@ pub fn rail(ui: &mut egui::Ui, sh: &mut Shell, mode: Mode, current: &str, sel: u
                 .map(|&(id, icon, name, key)| {
                     let name = i18n::t(name);
                     let (tint, accent) = tool_color(id);
-                    (id, icon, name.to_string(), format!("{name} ({key})"), tint, accent, true, current == id)
+                    let key = gcarve_ui::keymap::shown(id, key);
+                    let tip = if key.is_empty() { name.to_string() } else { format!("{name} ({})", theme::keys_plain(&key)) };
+                    (id, icon, name.to_string(), tip, tint, accent, true, current == id)
                 })
                 .collect();
             all.push(("import", "open", i18n::t("Import").into(), i18n::t("Import SVG / DXF / PDF / AI / STL into this document").into(), theme::tool_file(), theme::tool_file(), true, false));
@@ -932,6 +934,7 @@ pub fn menus(top: &mut MenuTop, canvas: &Canvas, m: &MenuInfo, rail_open: bool, 
             s.item(i18n::t("Convert Text to Curves"), "", text, "text:curves");
             s.sep();
             s.item(i18n::t("Preferences…"), "⌘,", true, "prefs");
+            s.item(i18n::t("Change Keyboard Shortcuts…"), "", true, "keymap");
         });
         // Short top level: the everyday edits. Everything else sits in a named group, so the list fits a small
         // window and a tool is found by what it is for (owner 2026-11-12: one flat list of 35 ran off the screen).
@@ -1123,6 +1126,7 @@ struct EguiMenu<'a> {
 
 impl MenuSink for EguiMenu<'_> {
     fn item(&mut self, text: &str, key: &str, on: bool, id: &str) {
+        let key = &gcarve_ui::keymap::shown(id, key);
         let r = self.ui.add_enabled_ui(on, |ui| widgets::menu_item(ui, text, key));
         if r.inner.clicked() {
             self.sh.push(id);
@@ -1134,6 +1138,7 @@ impl MenuSink for EguiMenu<'_> {
     }
     fn check(&mut self, text: &str, key: &str, on: bool, ticked: bool, id: &str) {
         let mut t = ticked;
+        let key = &gcarve_ui::keymap::shown(id, key);
         if self.ui.add_enabled_ui(on, |ui| widgets::menu_check(ui, text, key, &mut t)).inner.clicked() {
             self.sh.push(id);
             self.ui.close();

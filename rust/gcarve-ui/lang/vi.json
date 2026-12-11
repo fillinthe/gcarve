@@ -3067,5 +3067,20 @@
 "no document": "không có tài liệu",
 "{app} could not open its window.": "{app} không mở được cửa sổ.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Thường là do thiếu trình điều khiển đồ họa hoặc trình điều khiển quá cũ ({app} cần OpenGL 2). Hãy cập nhật trình điều khiển đồ họa, hoặc dùng {app} trong trình duyệt. Nếu vẫn xảy ra, hãy gửi cho chúng tôi thông báo này:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} đã dừng đột ngột. Hãy mở lại, ứng dụng sẽ đề nghị gửi báo cáo cho chúng tôi."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} đã dừng đột ngột. Hãy mở lại, ứng dụng sẽ đề nghị gửi báo cáo cho chúng tôi.",
+"Tools": "Công cụ",
+"Change a keyboard shortcut": "Đổi phím tắt",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Chỉnh sửa › Đổi phím tắt… liệt kê mọi lệnh cùng phím của nó. Bấm vào một phím rồi nhấn phím mới; Esc để hủy. Làm sạch bỏ phím của lệnh, Đặt lại trả lại phím gốc cho một lệnh, và Đặt lại tất cả về mặc định trả lại tất cả. Phím mà lệnh khác đang dùng sẽ bị từ chối, kèm lựa chọn dùng nó ở đây thay thế. Menu và chú thích hiển thị các phím của bạn, được lưu trên máy tính này.",
+"Buttons, wheel and speeds are in Preferences.": "Nút chuột, bánh xe và tốc độ nằm trong Tùy chọn.",
+"Keyboard": "Bàn phím",
+"Change Keyboard Shortcuts…": "Đổi phím tắt…",
+"Search": "Tìm kiếm",
+"Reset all to defaults": "Đặt lại tất cả về mặc định",
+"Click a shortcut, then press the new keys. Esc cancels.": "Bấm vào một phím tắt rồi nhấn các phím mới. Esc để hủy.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} dành cho hệ thống hoặc việc gõ chữ nên không thể chọn.",
+"{key} is used by “{name}”.": "{key} đang được “{name}” dùng.",
+"Use it here instead": "Dùng ở đây thay thế",
+"Press the new keys…": "Nhấn các phím mới…",
+"None": "Không có",
+"Reset": "Đặt lại"
 }

@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} est installé. Redémarrez pour l'utiliser.",
 "{app} could not open its window.": "{app} n'a pas pu ouvrir sa fenêtre.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "En général, le pilote graphique est absent ou trop ancien ({app} a besoin d'OpenGL 2). Mettez à jour le pilote graphique, ou utilisez {app} dans votre navigateur. Si cela continue, envoyez-nous ce message :",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} s'est arrêté de façon inattendue. Relancez-le : il proposera de nous envoyer un rapport."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} s'est arrêté de façon inattendue. Relancez-le : il proposera de nous envoyer un rapport.",
+"Tools": "Outils",
+"Change a keyboard shortcut": "Changer un raccourci clavier",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Modifier › Changer les raccourcis clavier… affiche chaque commande avec sa touche. Cliquez sur une touche, puis appuyez sur la nouvelle ; Échap annule. Effacer laisse une commande sans touche, Rétablir rend à une commande sa propre touche, et Tout rétablir par défaut les rend toutes. Une touche déjà prise par une autre commande est refusée, avec le choix de l’utiliser ici à la place. Les menus et les infobulles affichent vos touches, qui sont gardées sur cet ordinateur.",
+"Buttons, wheel and speeds are in Preferences.": "Les boutons, la molette et les vitesses sont dans les Préférences.",
+"Keyboard": "Clavier",
+"Change Keyboard Shortcuts…": "Changer les raccourcis clavier…",
+"Search": "Rechercher",
+"Reset all to defaults": "Tout rétablir par défaut",
+"Click a shortcut, then press the new keys. Esc cancels.": "Cliquez sur un raccourci, puis appuyez sur les nouvelles touches. Échap annule.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} est réservé au système ou à la saisie et ne peut pas être choisi.",
+"{key} is used by “{name}”.": "{key} est utilisé par « {name} ».",
+"Use it here instead": "L’utiliser ici à la place",
+"Press the new keys…": "Appuyez sur les nouvelles touches…",
+"None": "Aucun",
+"Reset": "Rétablir"
 }

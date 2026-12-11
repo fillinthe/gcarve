@@ -337,6 +337,15 @@ pub fn apple() -> bool {
 /// Shortcut text written Mac-style ("⇧⌘Z", "Undo (⌘Z)") in the user's style: unchanged on Apple devices,
 /// "Ctrl+Shift+Z" for everyone else. Menus, tooltips, the palette and hints all go through it.
 pub fn keys(s: &str) -> std::borrow::Cow<'_, str> {
+    // keys the user changed (Settings › Keyboard shortcuts) first
+    match crate::keymap::remap(s) {
+        std::borrow::Cow::Borrowed(s) => keys_plain(s),
+        std::borrow::Cow::Owned(s) => keys_plain(&s).into_owned().into(),
+    }
+}
+
+/// `keys` for text that already holds the right keys (the shortcuts page itself): only the platform's spelling.
+pub fn keys_plain(s: &str) -> std::borrow::Cow<'_, str> {
     if apple() { s.into() } else { keys_pc(s) }
 }
 

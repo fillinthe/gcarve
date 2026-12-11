@@ -455,6 +455,10 @@ impl Prefs {
             if crate::widgets::right(ui, 140.0, |ui| ui.add(crate::widgets::Button::new(i18n::t("Reset to defaults")).flat().min_width(140.0))).clicked() {
                 *self = Prefs { start_card: self.start_card, synced: self.synced.clone(), ..Prefs::default() };
             }
+            section(ui, i18n::t("Keyboard"));
+            if ui.button(i18n::t("Change Keyboard Shortcuts…")).clicked() {
+                crate::shell::request(ui.ctx(), "keymap");
+            }
             section(ui, i18n::t("Mouse"));
             mouse_ui(ui);
             section(ui, i18n::t("Setup sheet"));

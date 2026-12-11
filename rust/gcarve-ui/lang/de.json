@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} ist installiert. Zum Benutzen neu starten.",
 "{app} could not open its window.": "{app} konnte sein Fenster nicht öffnen.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Meist fehlt der Grafiktreiber oder er ist zu alt ({app} braucht OpenGL 2). Aktualisiere den Grafiktreiber oder nutze {app} im Browser. Wenn es weiter passiert, schick uns diese Meldung:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} wurde unerwartet beendet. Starte es erneut, dann bietet es an, uns einen Bericht zu senden."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} wurde unerwartet beendet. Starte es erneut, dann bietet es an, uns einen Bericht zu senden.",
+"Tools": "Werkzeuge",
+"Change a keyboard shortcut": "Ein Tastenkürzel ändern",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Bearbeiten › Tastenkürzel ändern… zeigt jeden Befehl mit seiner Taste. Klicken Sie auf eine Taste und drücken Sie dann die neue; Esc bricht ab. Löschen lässt einen Befehl ohne Taste, Zurücksetzen gibt einem Befehl seine eigene Taste zurück, und Alle auf Standard zurücksetzen gibt alle zurück. Eine Taste, die schon ein anderer Befehl hat, wird abgelehnt, mit der Wahl, sie stattdessen hier zu verwenden. Menüs und Tooltips zeigen Ihre Tasten; sie werden auf diesem Computer gespeichert.",
+"Buttons, wheel and speeds are in Preferences.": "Tasten, Rad und Geschwindigkeiten stehen in den Einstellungen.",
+"Keyboard": "Tastatur",
+"Change Keyboard Shortcuts…": "Tastenkürzel ändern…",
+"Search": "Suchen",
+"Reset all to defaults": "Alle auf Standard zurücksetzen",
+"Click a shortcut, then press the new keys. Esc cancels.": "Klicken Sie auf ein Tastenkürzel und drücken Sie dann die neuen Tasten. Esc bricht ab.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} ist für das System oder die Texteingabe reserviert und kann nicht gewählt werden.",
+"{key} is used by “{name}”.": "{key} wird von „{name}“ verwendet.",
+"Use it here instead": "Stattdessen hier verwenden",
+"Press the new keys…": "Neue Tasten drücken…",
+"None": "Keine",
+"Reset": "Zurücksetzen"
 }

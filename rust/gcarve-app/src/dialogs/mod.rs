@@ -63,6 +63,9 @@ pub struct Dialogs {
     pub job: Option<job::JobDialog>,
     pub relief: Option<relief::ReliefDialog>,
     pub prefs_open: bool,
+    /// Edit › Keyboard Shortcuts… (the shared page, `gcarve_ui::keymap`)
+    pub keys_open: bool,
+    pub keys_page: gcarve_ui::keymap::Page,
     pub prefs: prefs::Prefs,
     pub vars: Option<vars::VarsDialog>,
     pub constraint: Option<vars::ConstraintDialog>,
@@ -148,6 +151,7 @@ impl Dialogs {
             }
             "relief" => self.relief = Some(relief::ReliefDialog::default()),
             "prefs" => self.prefs_open = true,
+            "keymap" => self.keys_open = true,
             "variables" => self.vars = Some(Default::default()),
             "constraint" => self.constraint = Some(vars::ConstraintDialog::new(canvas)),
             "templates" => self.templates = Some(templates::TemplatesDialog::new(i18n::t("Showcase sign"))),
@@ -302,6 +306,20 @@ impl Dialogs {
         }
         if self.prefs_open {
             self.prefs_open = self.prefs.ui(ctx, host);
+        }
+        if self.keys_open {
+            let mut open = true;
+            crate::widgets::Dialog::new(i18n::t("Keyboard shortcuts")).id("shortcuts").open(&mut open).close_footer().width(560.0).show(ctx, |ui| {
+                self.keys_page.ui(ui, |ui| {
+                    ui.horizontal(|ui| {
+                        ui.label(i18n::t("Buttons, wheel and speeds are in Preferences."));
+                        if ui.button(i18n::t("Preferences…")).clicked() {
+                            crate::shell::request(ui.ctx(), "prefs");
+                        }
+                    });
+                })
+            });
+            self.keys_open = open;
         }
         if let Some(mut d) = self.vars.take() {
             if d.ui(ctx, host) {

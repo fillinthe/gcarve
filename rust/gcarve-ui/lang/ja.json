@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} がインストールされました。再起動して使ってください。",
 "{app} could not open its window.": "{app} のウィンドウを開けませんでした。",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "多くの場合、グラフィックドライバーがないか古すぎます({app} には OpenGL 2 が必要です)。グラフィックドライバーを更新するか、ブラウザーで {app} をお使いください。繰り返し起きる場合は、次のメッセージをお送りください:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} が予期せず停止しました。もう一度起動すると、レポートの送信を案内します。"
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} が予期せず停止しました。もう一度起動すると、レポートの送信を案内します。",
+"Tools": "ツール",
+"Change a keyboard shortcut": "キーボードショートカットを変更する",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "編集 › キーボードショートカットを変更… には、すべてのコマンドとそのキーが並びます。キーをクリックして新しいキーを押します。Esc で取り消します。クリアはコマンドのキーをなくし、リセットはそのコマンドを元のキーに戻し、すべて初期設定に戻すは全部を元に戻します。ほかのコマンドが使っているキーは受け付けられず、代わりにここで使うかを選べます。メニューとツールチップにはあなたのキーが表示され、このコンピュータに保存されます。",
+"Buttons, wheel and speeds are in Preferences.": "ボタン、ホイール、速度は環境設定にあります。",
+"Keyboard": "キーボード",
+"Change Keyboard Shortcuts…": "キーボードショートカットを変更…",
+"Search": "検索",
+"Reset all to defaults": "すべて初期設定に戻す",
+"Click a shortcut, then press the new keys. Esc cancels.": "ショートカットをクリックして、新しいキーを押します。Esc で取り消します。",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} はシステムまたは文字入力用のキーで、選べません。",
+"{key} is used by “{name}”.": "{key} は「{name}」で使われています。",
+"Use it here instead": "代わりにここで使う",
+"Press the new keys…": "新しいキーを押してください…",
+"None": "なし",
+"Reset": "リセット"
 }

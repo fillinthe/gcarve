@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} yüklendi. Kullanmak için yeniden başlatın.",
 "{app} could not open its window.": "{app} penceresini açamadı.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Bu genellikle ekran kartı sürücüsünün eksik veya çok eski olduğu anlamına gelir ({app} için OpenGL 2 gerekir). Ekran kartı sürücüsünü güncelleyin veya {app} uygulamasını tarayıcınızda kullanın. Sorun sürerse bize şu iletiyi gönderin:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} beklenmedik şekilde durdu. Yeniden başlatın; bize bir rapor göndermeyi önerecektir."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} beklenmedik şekilde durdu. Yeniden başlatın; bize bir rapor göndermeyi önerecektir.",
+"Tools": "Araçlar",
+"Change a keyboard shortcut": "Bir klavye kısayolunu değiştirme",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Düzenle › Klavye Kısayollarını Değiştir… her komutu tuşuyla listeler. Bir tuşa tıklayın, sonra yenisine basın; Esc iptal eder. Temizle komutu tuşsuz bırakır, Sıfırla bir komuta kendi tuşunu geri verir, Tümünü varsayılanlara sıfırla hepsini geri verir. Başka bir komutun kullandığı tuş reddedilir ve onu burada kullanma seçeneği sunulur. Menüler ve ipuçları sizin tuşlarınızı gösterir; tuşlar bu bilgisayarda saklanır.",
+"Buttons, wheel and speeds are in Preferences.": "Düğmeler, tekerlek ve hızlar Tercihler’dedir.",
+"Keyboard": "Klavye",
+"Change Keyboard Shortcuts…": "Klavye Kısayollarını Değiştir…",
+"Search": "Ara",
+"Reset all to defaults": "Tümünü varsayılanlara sıfırla",
+"Click a shortcut, then press the new keys. Esc cancels.": "Bir kısayola tıklayın, sonra yeni tuşlara basın. Esc iptal eder.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} sistem veya yazı için ayrılmıştır ve seçilemez.",
+"{key} is used by “{name}”.": "{key} “{name}” tarafından kullanılıyor.",
+"Use it here instead": "Onun yerine burada kullan",
+"Press the new keys…": "Yeni tuşlara basın…",
+"None": "Yok",
+"Reset": "Sıfırla"
 }

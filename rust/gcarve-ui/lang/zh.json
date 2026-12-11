@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} 已安装。请重启后使用。",
 "{app} could not open its window.": "{app} 无法打开窗口。",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "这通常表示显卡驱动缺失或过旧({app} 需要 OpenGL 2)。请更新显卡驱动,或在浏览器中使用 {app}。如果问题持续出现,请把下面的信息发给我们:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} 意外停止。请重新启动,它会提示向我们发送报告。"
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} 意外停止。请重新启动,它会提示向我们发送报告。",
+"Tools": "工具",
+"Change a keyboard shortcut": "更改键盘快捷键",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "编辑 › 更改键盘快捷键… 会列出每个命令及其按键。点击一个按键，然后按下新的按键；Esc 取消。清除让命令不再有按键，重置把某个命令恢复为原来的按键，全部恢复默认则全部恢复。其他命令已占用的按键会被拒绝，并可选择改为在此使用。菜单和提示会显示你的按键，这些按键保存在这台电脑上。",
+"Buttons, wheel and speeds are in Preferences.": "按钮、滚轮和速度在偏好设置中。",
+"Keyboard": "键盘",
+"Change Keyboard Shortcuts…": "更改键盘快捷键…",
+"Search": "搜索",
+"Reset all to defaults": "全部恢复默认",
+"Click a shortcut, then press the new keys. Esc cancels.": "点击一个快捷键，然后按下新的按键。Esc 取消。",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} 由系统或文字输入保留，无法选择。",
+"{key} is used by “{name}”.": "{key} 已被“{name}”使用。",
+"Use it here instead": "改为在此使用",
+"Press the new keys…": "请按下新的按键…",
+"None": "无",
+"Reset": "重置"
 }

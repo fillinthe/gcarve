@@ -241,6 +241,7 @@ impl App {
         gcarve_ui::help::offer_crash_reports(); // "it stopped last time: tell us?" (crash.txt from the panic hooks)
         gcarve_ui::cloud::set_reports(crate::store::load("reports-off").as_deref() != Some("1")); // Preferences › Send problem reports
         gcarve_ui::help::set_download_page("https://gcarve.app/download/");
+        gcarve_ui::help::set_self_install(true); // Install update puts the new version in place of this one and restarts
         let mut app = App { mcp: Default::default(), files, mode, canvas: new_canvas(&prefs), left_open: ui_state.tool_rail, right_open: ui_state.side_panel, status: String::new(), message: i18n::t("Open a VCarve project (.crv), an SVG, DXF or PDF, or draw with R / E / P.").into(), name: i18n::t("Untitled").into(), shell: Shell::new(), frame: 0, gen: None, gen_rev: 0, gen_cov: Vec::new(), edit_seen: (0, None), edit_at: 0.0, show_paths: shot || crate::store::load("show-paths").as_deref() != Some("0"), all_paths: std::env::var("GCARVE_ALL_PATHS").map_or(shot || crate::store::load("design-all-paths").as_deref() == Some("1"), |v| v == "1"), lib_ready: false, lib_pushed: 0, shares: Vec::new(), shares_open: false,
             share_project: None, gen_draft: None, export: None, cloud: Cloud::new(), cloud_id: String::new(), account: Default::default(), help: Default::default(), movie: std::env::var("GCARVE_MOVIE").ok().map(|d| (d.into(), 0, std::env::var("GCARVE_MOVIE_FRAMES").ok().and_then(|n| n.parse().ok()).unwrap_or(600), false)), projects: Default::default(), dialogs: Dialogs::default(), select_all_on_load: false, prev_tool: Tool::Select, dev_measure: false,
             prefs_seen: prefs.synced.clone(), prefs_push_at: None, prefs_from_server: false,
@@ -1142,6 +1143,7 @@ impl App {
             ("picture", _) => self.files.pick_into(ctx, i18n::t("Picture to draw over (PNG, JPEG, WebP)"), files::IMAGE_EXTS, "picture"),
             ("trace", _) => self.files.pick_into(ctx, crate::i18n::t("Images (.png, .jpg, .webp)"), files::IMAGE_EXTS, "image"),
             ("prefs", _) => self.cam.prefs_open = true,
+            ("keymap", _) => self.cam.keys_open = true,
             ("vars", _) => self.cam.vars = Some(Default::default()),
             ("var", "add") => {
                 self.canvas.add_variable();
@@ -1511,6 +1513,7 @@ impl eframe::App for App {
         if !self.shot {
             crate::recover::clear();
         }
+        gcarve_ui::help::relaunch(); // after an update: the new version starts as this one goes
         end_process_on_mac();
     }
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -2000,8 +2003,6 @@ impl eframe::App for App {
                 self.confirm = Some(Pending::Quit);
             }
         }
-        self.shortcuts(&ctx);
-        self.canvas.keys(&ctx); // tool keys, delete, undo/redo, nudge, clipboard (canvas.rs)
         if !self.canvas.status.is_empty() {
             self.message = std::mem::take(&mut self.canvas.status);
         }
@@ -2019,6 +2020,8 @@ impl eframe::App for App {
             rulers: self.cam.prefs.synced.grid.rulers,
             design3d: self.shell.design3d,
         };
+        self.shortcuts(&ctx, &menu, has_ops);
+        self.canvas.keys(&ctx); // delete, escape, nudge, clipboard (canvas.rs)
         #[cfg(all(target_os = "macos", not(test)))]
         let native = {
             self.mac_menu.update(&ctx, &self.canvas, &menu, self.left_open, self.right_open, has_ops);
@@ -2245,6 +2248,10 @@ impl eframe::App for App {
         self.export_ui(&ctx);
         self.account_ui(&ctx);
         let quiet = self.shot || self.cloud.local();
+        // an update was put in place: quit (unsaved work is asked about as usual) so the new version starts
+        if gcarve_ui::help::restart_wanted() {
+            self.shell.push("quit");
+        }
         if let Some(m) = self.help.ui(&ctx, &mut self.cloud, quiet) {
             self.message = m;
         }
@@ -2275,37 +2282,58 @@ impl eframe::App for App {
 }
 
 impl App {
-    /// Every menu shortcut of Main.qml. Shift variants first: ⌘S also matches ⇧⌘S.
-    fn shortcuts(&mut self, ctx: &egui::Context) {
-        use egui::{Key, Modifiers as M};
-        let (cmd, sc) = (M::COMMAND, M::COMMAND | M::SHIFT);
-        const TABLE: [(bool, Key, &str); 28] = [
-            (true, Key::S, "saveas"), (true, Key::A, "align"), (true, Key::E, "vars"), (true, Key::K, "kind:1"), (true, Key::D, "kind:2"),
-            (true, Key::V, "kind:3"), (true, Key::B, "kind:4"), (true, Key::I, "kind:5"), (true, Key::F, "kind:6"), (true, Key::P, "panels"),
-            (true, Key::R, "watch"), (true, Key::T, "paths"),
-            (false, Key::N, "new"), (false, Key::W, "closetab"), (false, Key::O, "open"), (false, Key::S, "save"), (false, Key::J, "jobs"),
-            (false, Key::Comma, "prefs"), (false, Key::E, "export"), (false, Key::R, "sim"), (false, Key::Num3, "view3d"), (false, Key::Plus, "zoom:in"),
-            (false, Key::Equals, "zoom:in"), (false, Key::Minus, "zoom:out"), (false, Key::Num0, "zoom:fit"), (false, Key::Num1, "zoom:board"), (false, Key::Num2, "zoom:100"),
-            (false, Key::K, "palette"),
-        ];
-        let mut run = Vec::new();
-        ctx.input_mut(|i| {
-            for (shift, key, id) in TABLE {
-                if i.consume_key(if shift { sc } else { cmd }, key) {
-                    run.push(id);
-                }
-            }
-        });
-        if !ctx.egui_wants_keyboard_input() {
-            ctx.input_mut(|i| {
-                for (key, id) in [(Key::Num1, "mode:Design"), (Key::Num2, "tab:toolpaths"), (Key::Num3, "mode:Simulate"), (Key::T, "tool:text")] {
-                    if i.consume_key(M::NONE, key) {
-                        run.push(id);
+    /// Runs the commands whose keys were pressed. The keys are the user's (`gcarve_ui::keymap`, Edit › Keyboard
+    /// Shortcuts…); the defaults are the ones written in the menus, the tools' letters and 1 / 2 / 3.
+    fn shortcuts(&mut self, ctx: &egui::Context, menu: &crate::shell::MenuInfo, has_ops: bool) {
+        use gcarve_ui::keymap::{self, Cmd};
+        // the list: once, and while the page is open (names in the language of the moment)
+        if !keymap::has_commands() || self.cam.keys_open {
+            /// run from anywhere, a text field or a dialog included (the old fixed table); the rest only on the drawing
+            const GLOBAL: [&str; 27] = [
+                "saveas", "align", "vars", "kind:1", "kind:2", "kind:3", "kind:4", "kind:5", "kind:6", "panels", "watch", "paths", "new", "closetab", "open",
+                "save", "jobs", "prefs", "export", "sim", "view3d", "zoom:in", "zoom:out", "zoom:fit", "zoom:board", "zoom:100", "palette",
+            ];
+            struct Rec(String, Vec<Cmd>);
+            impl crate::shell::MenuSink for Rec {
+                fn item(&mut self, text: &str, key: &str, _on: bool, id: &str) {
+                    // not the clipboard (text fields own those keys), nor rows that name a file, a sheet or an account
+                    if !matches!(id, "cut" | "copy" | "paste" | "about" | "quit") && !id.contains(['/', '\\', '.']) && !id.starts_with("recent") {
+                        self.1.push(Cmd { id: id.into(), name: text.trim_end_matches('…').into(), group: self.0.clone(), default: key.into(), global: GLOBAL.contains(&id) });
                     }
                 }
-            });
+                fn check(&mut self, text: &str, key: &str, on: bool, _ticked: bool, id: &str) {
+                    self.item(text, key, on, id);
+                }
+                fn sep(&mut self) {}
+                fn sub(&mut self, title: &str, _on: bool, add: &mut dyn FnMut(&mut dyn crate::shell::MenuSink)) {
+                    let top = std::mem::take(&mut self.0);
+                    self.0 = format!("{top} › {title}");
+                    add(self);
+                    self.0 = top;
+                }
+            }
+            let mut rec = Rec(i18n::t("Tools").into(), Vec::new());
+            for (t, name, key) in Tool::ALL {
+                rec.1.push(Cmd { id: tool_id(t).into(), name: i18n::t(name).into(), group: rec.0.clone(), default: key.name().into(), global: false });
+            }
+            for (name, key, id) in [("Design mode", "1", "mode:Design"), ("Toolpaths tab", "2", "tab:toolpaths"), ("Simulate mode", "3", "mode:Simulate")] {
+                rec.1.push(Cmd { id: id.into(), name: i18n::t(name).into(), group: i18n::t("View").into(), default: key.into(), global: false });
+            }
+            crate::shell::menus(
+                &mut |title, add| {
+                    rec.0 = title.to_string();
+                    add(&mut rec);
+                },
+                &self.canvas,
+                menu,
+                self.left_open,
+                self.right_open,
+                has_ops,
+            );
+            keymap::set_commands(rec.1);
+            keymap::set_refused(&["Space"]); // Space + drag pans
         }
-        for id in run {
+        for id in keymap::pressed(ctx) {
             if id == "jobs" && Cloud::web() {
                 continue;
             }

@@ -9,6 +9,7 @@ pub mod glyphs;
 pub mod guide;
 pub mod help;
 pub mod i18n;
+pub mod keymap;
 pub mod icons;
 pub mod nav;
 pub mod palette;

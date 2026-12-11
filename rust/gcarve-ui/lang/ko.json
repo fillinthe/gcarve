@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v}이(가) 설치되었습니다. 다시 시작하면 사용할 수 있습니다.",
 "{app} could not open its window.": "{app} 창을 열 수 없습니다.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "대개 그래픽 드라이버가 없거나 너무 오래된 경우입니다({app}에는 OpenGL 2가 필요합니다). 그래픽 드라이버를 업데이트하거나 브라우저에서 {app}를 사용하세요. 계속 발생하면 다음 메시지를 보내 주세요:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app}가 예기치 않게 중지되었습니다. 다시 시작하면 보고서 전송을 안내합니다."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app}가 예기치 않게 중지되었습니다. 다시 시작하면 보고서 전송을 안내합니다.",
+"Tools": "도구",
+"Change a keyboard shortcut": "키보드 단축키 바꾸기",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "편집 › 키보드 단축키 바꾸기…에는 모든 명령과 그 키가 나옵니다. 키를 클릭한 다음 새 키를 누르세요. Esc는 취소합니다. 지우기는 명령의 키를 없애고, 초기화는 한 명령의 원래 키를 되돌리며, 모두 기본값으로 초기화는 전부 되돌립니다. 다른 명령이 이미 쓰는 키는 거부되며, 대신 여기에서 쓰도록 선택할 수 있습니다. 메뉴와 도구 설명에 내 키가 표시되고, 이 컴퓨터에 저장됩니다.",
+"Buttons, wheel and speeds are in Preferences.": "버튼, 휠, 속도는 환경설정에 있습니다.",
+"Keyboard": "키보드",
+"Change Keyboard Shortcuts…": "키보드 단축키 바꾸기…",
+"Search": "검색",
+"Reset all to defaults": "모두 기본값으로 초기화",
+"Click a shortcut, then press the new keys. Esc cancels.": "단축키를 클릭한 다음 새 키를 누르세요. Esc는 취소합니다.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key}은(는) 시스템이나 입력에 쓰이는 키라서 선택할 수 없습니다.",
+"{key} is used by “{name}”.": "{key}은(는) “{name}”에서 쓰고 있습니다.",
+"Use it here instead": "대신 여기에서 사용",
+"Press the new keys…": "새 키를 누르세요…",
+"None": "없음",
+"Reset": "초기화"
 }

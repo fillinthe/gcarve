@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} está instalada. Reinicia para usarla.",
 "{app} could not open its window.": "{app} no pudo abrir su ventana.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Normalmente significa que falta el controlador gráfico o que es demasiado antiguo ({app} necesita OpenGL 2). Actualiza el controlador gráfico o usa {app} en el navegador. Si sigue ocurriendo, envíanos este mensaje:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} se cerró de forma inesperada. Ábrelo de nuevo y te ofrecerá enviarnos un informe."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} se cerró de forma inesperada. Ábrelo de nuevo y te ofrecerá enviarnos un informe.",
+"Tools": "Herramientas",
+"Change a keyboard shortcut": "Cambiar un atajo de teclado",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Editar › Cambiar atajos de teclado… muestra cada comando con su tecla. Haga clic en una tecla y pulse la nueva; Esc cancela. Limpiar deja un comando sin tecla, Restablecer devuelve a un comando su propia tecla y Restablecer todos los valores las devuelve todas. Una tecla que ya tiene otro comando se rechaza, con la opción de usarla aquí en su lugar. Los menús y las ayudas muestran sus teclas, que se guardan en este ordenador.",
+"Buttons, wheel and speeds are in Preferences.": "Los botones, la rueda y las velocidades están en Preferencias.",
+"Keyboard": "Teclado",
+"Change Keyboard Shortcuts…": "Cambiar atajos de teclado…",
+"Search": "Buscar",
+"Reset all to defaults": "Restablecer todos los valores",
+"Click a shortcut, then press the new keys. Esc cancels.": "Haga clic en un atajo y pulse las teclas nuevas. Esc cancela.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} está reservada para el sistema o para escribir y no se puede elegir.",
+"{key} is used by “{name}”.": "{key} la usa «{name}».",
+"Use it here instead": "Usarla aquí en su lugar",
+"Press the new keys…": "Pulse las teclas nuevas…",
+"None": "Ninguna",
+"Reset": "Restablecer"
 }

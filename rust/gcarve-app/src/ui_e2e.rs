@@ -1314,3 +1314,55 @@ fn the_mode_bar_has_the_account_button_and_the_update_button_when_one_is_out() {
     gcarve_ui::help::pretend_newest("0.0.0", "");
     assert!(there, "a newer release shows the update button");
 }
+
+/// Edit › Change Keyboard Shortcuts…: a tool gets a new key (the old one stops working), a key in use is refused until
+/// "Use it here instead", and Reset all to defaults gives every key back
+#[test]
+fn a_shortcut_is_changed_taken_over_and_reset_all_gives_the_defaults_back() {
+    let mut h = harness(true);
+    let tap = |h: &mut H, key: egui::Key| {
+        for pressed in [true, false] {
+            h.event(egui::Event::Key { key, physical_key: None, pressed, repeat: false, modifiers: egui::Modifiers::NONE });
+            h.run_steps(2);
+        }
+    };
+    let open = |h: &mut H| {
+        h.state_mut().test_push("keymap");
+        h.run_steps(4);
+    };
+    let shut = |h: &mut H| {
+        h.get_all_by_label("Close").last().unwrap().click(); // the footer button (the first is the corner cross)
+        h.run_steps(3);
+        assert!(h.query_by_label("Reset all to defaults").is_none(), "the page closed");
+    };
+    // the Ellipse tool (E) and the Nodes tool (N): keys no other test presses
+    tap(&mut h, egui::Key::E);
+    assert_eq!(h.state().test_tool(), "tool:ellipse", "the stock key");
+    open(&mut h);
+    h.get_by_label("Ellipse: E").click();
+    h.run_steps(2);
+    tap(&mut h, egui::Key::F9);
+    assert!(h.query_by_label("Ellipse: F9").is_some(), "the row shows the new key");
+    assert_eq!(h.state().test_tool(), "tool:ellipse", "nothing ran while the page waited for the key");
+    // F9 is taken now: the Nodes tool is refused until it is taken over
+    h.get_by_label("Nodes: N").click();
+    h.run_steps(2);
+    tap(&mut h, egui::Key::F9);
+    assert!(h.query_by_label("Nodes: N").is_some(), "refused: Nodes keeps its key");
+    h.get_by_label("Use it here instead").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Nodes: F9").is_some() && h.query_by_label("Ellipse: None").is_some(), "taken over: Ellipse has no key");
+    shut(&mut h);
+    tap(&mut h, egui::Key::V);
+    tap(&mut h, egui::Key::E);
+    assert_eq!(h.state().test_tool(), "tool:select", "the old key does nothing");
+    tap(&mut h, egui::Key::F9);
+    assert_eq!(h.state().test_tool(), "tool:nodes", "the new key picks the tool");
+    open(&mut h);
+    h.get_by_label("Reset all to defaults").click();
+    h.run_steps(3);
+    assert!(h.query_by_label("Ellipse: E").is_some() && h.query_by_label("Nodes: N").is_some(), "the defaults are back");
+    shut(&mut h);
+    tap(&mut h, egui::Key::E);
+    assert_eq!(h.state().test_tool(), "tool:ellipse");
+}

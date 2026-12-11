@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} jest zainstalowany. Uruchom ponownie, aby go używać.",
 "{app} could not open its window.": "{app} nie mógł otworzyć okna.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Zwykle oznacza to brak sterownika karty graficznej lub zbyt stary sterownik ({app} wymaga OpenGL 2). Zaktualizuj sterownik karty graficznej albo używaj {app} w przeglądarce. Jeśli problem się powtarza, wyślij nam ten komunikat:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} nieoczekiwanie przestał działać. Uruchom go ponownie, a zaproponuje wysłanie nam raportu."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} nieoczekiwanie przestał działać. Uruchom go ponownie, a zaproponuje wysłanie nam raportu.",
+"Tools": "Narzędzia",
+"Change a keyboard shortcut": "Zmiana skrótu klawiszowego",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Edytuj › Zmień skróty klawiszowe… pokazuje każde polecenie z jego klawiszem. Kliknij klawisz, a potem naciśnij nowy; Esc anuluje. Wyczyść zostawia polecenie bez klawisza, Przywróć oddaje poleceniu jego własny klawisz, a Przywróć wszystkie domyślne oddaje wszystkie. Klawisz, który ma już inne polecenie, jest odrzucany, z możliwością użycia go tutaj. Menu i podpowiedzi pokazują Twoje klawisze, zapisane na tym komputerze.",
+"Buttons, wheel and speeds are in Preferences.": "Przyciski, kółko i prędkości są w Preferencjach.",
+"Keyboard": "Klawiatura",
+"Change Keyboard Shortcuts…": "Zmień skróty klawiszowe…",
+"Search": "Szukaj",
+"Reset all to defaults": "Przywróć wszystkie domyślne",
+"Click a shortcut, then press the new keys. Esc cancels.": "Kliknij skrót, a potem naciśnij nowe klawisze. Esc anuluje.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} jest zarezerwowany dla systemu lub pisania i nie można go wybrać.",
+"{key} is used by “{name}”.": "{key} jest używany przez „{name}”.",
+"Use it here instead": "Użyj go tutaj",
+"Press the new keys…": "Naciśnij nowe klawisze…",
+"None": "Brak",
+"Reset": "Przywróć"
 }

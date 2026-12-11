@@ -2,6 +2,15 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gcarve/releases).
 
+## 0.1.61 (2026-12-10)
+
+New
+- Keyboard shortcuts can be changed: Edit › Change Keyboard Shortcuts… lists every command and tool. Click a row and press the keys you want; a key already in use can be taken over. "Reset" puts one key back, "Reset all to defaults" puts them all back. Menus and tooltips show your keys.
+- Windows installer: GCarve-0.1.61-Windows-setup.exe is one file for Windows 7 to 11. It needs no administrator rights, adds GCarve to the Start menu (and the desktop if you like), opens .tlp files in GCarve and can be removed under Installed apps. The zip files stay for those who prefer them.
+
+Changed
+- "Install update" now puts the new version in place of the running one and restarts GCarve (updates after this release). If that does not work it opens the downloaded file as before.
+
 ## 0.1.60 (2026-12-10)
 
 Fixes

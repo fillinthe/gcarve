@@ -3089,5 +3089,20 @@
 "{app} {v} is installed. Restart to use it.": "{app} {v} è installato. Riavvia per usarlo.",
 "{app} could not open its window.": "{app} non è riuscito ad aprire la finestra.",
 "This usually means the graphics driver is missing or too old ({app} needs OpenGL 2). Update the graphics driver, or use {app} in your browser. If it keeps happening, send us this message:": "Di solito significa che il driver grafico manca o è troppo vecchio ({app} richiede OpenGL 2). Aggiorna il driver grafico oppure usa {app} nel browser. Se continua a succedere, inviaci questo messaggio:",
-"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} si è chiuso in modo imprevisto. Riavvialo: ti proporrà di inviarci una segnalazione."
+"{app} stopped unexpectedly. Start it again and it will offer to send us a report.": "{app} si è chiuso in modo imprevisto. Riavvialo: ti proporrà di inviarci una segnalazione.",
+"Tools": "Strumenti",
+"Change a keyboard shortcut": "Cambiare una scorciatoia da tastiera",
+"Edit › Change Keyboard Shortcuts… lists every command with its key. Click a key, then press the new one; Esc cancels. Clear leaves a command with no key, Reset gives one command its own key back, and Reset all to defaults gives them all back. A key another command already has is refused, with the choice to use it here instead. Menus and tooltips show your keys, which are kept on this computer.": "Modifica › Cambia scorciatoie da tastiera… elenca ogni comando con il suo tasto. Fai clic su un tasto, poi premi quello nuovo; Esc annulla. Cancella lascia un comando senza tasto, Ripristina ridà a un comando il suo tasto e Ripristina tutti i predefiniti li ridà tutti. Un tasto che ha già un altro comando viene rifiutato, con la scelta di usarlo qui al suo posto. Menu e suggerimenti mostrano i tuoi tasti, che restano su questo computer.",
+"Buttons, wheel and speeds are in Preferences.": "Pulsanti, rotella e velocità sono nelle Preferenze.",
+"Keyboard": "Tastiera",
+"Change Keyboard Shortcuts…": "Cambia scorciatoie da tastiera…",
+"Search": "Cerca",
+"Reset all to defaults": "Ripristina tutti i predefiniti",
+"Click a shortcut, then press the new keys. Esc cancels.": "Fai clic su una scorciatoia, poi premi i nuovi tasti. Esc annulla.",
+"{key} is kept by the system or by typing and can't be chosen.": "{key} è riservato al sistema o alla scrittura e non può essere scelto.",
+"{key} is used by “{name}”.": "{key} è usato da “{name}”.",
+"Use it here instead": "Usalo qui al suo posto",
+"Press the new keys…": "Premi i nuovi tasti…",
+"None": "Nessuno",
+"Reset": "Ripristina"
 }
