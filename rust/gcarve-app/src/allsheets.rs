@@ -127,7 +127,7 @@ impl Canvas {
         for s in self.doc.shapes.iter().filter(|s| s.sheet == front) {
             let pts = self.screen_pts(view, &geom::transformed(&s.c, &flip));
             for w in pts.windows(2) {
-                painter.add(egui::Shape::dashed_line(&[w[0], w[1]], stroke, 4.0, 4.0));
+                painter.extend(gcarve_ui::widgets::dashed(&[w[0], w[1]], painter.clip_rect(), stroke, 4.0, 4.0));
             }
         }
     }

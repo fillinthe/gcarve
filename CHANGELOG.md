@@ -2,6 +2,14 @@
 
 What changed in each GCarve desktop release, newest first. Downloads are on the [releases page](https://github.com/gworkshopapps/gcarve/releases).
 
+## 0.1.62 (2026-12-12)
+
+Fixes
+- V-carving a big or very detailed drawing could stop GCarve. It now carves it.
+- A 3D model whose file makes it more than ten times bigger than the board is now fitted into half the board (the status line says so). At its true size it could make GCarve run out of memory.
+- Dashed lines (3D model frames, rapids, guides) are drawn only where they show on screen, so zooming far in no longer slows GCarve down or stops it.
+- Carbide Create: a file GCarve can't read now says what it looks like, and files that start with a byte-order mark open.
+
 ## 0.1.61 (2026-12-10)
 
 New

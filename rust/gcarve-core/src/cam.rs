@@ -1804,32 +1804,59 @@ impl SkelWalk<'_> {
     fn adj_of(&self, p: Pt) -> &[usize] {
         self.adj.get(&key(p)).map_or(&[], |v| v.as_slice())
     }
+    /// Not recursive on purpose: a big traced drawing has skeletons thousands of junctions deep, and the browser's
+    /// stack ran out ("Maximum call stack size exceeded", error log 2026-12-11). Same order of moves as the recursion.
     fn walk(&mut self, tp: &mut Toolpath, at: Pt, must_return: bool) {
-        let branches: Vec<usize> = self.adj_of(at).iter().copied().filter(|&j| !self.done[j]).collect();
-        for (k, &j) in branches.iter().enumerate() {
-            if self.done[j] {
+        struct Frame {
+            at: Pt,
+            must_return: bool,
+            branches: Vec<usize>,
+            k: usize,
+            /// the branch whose far end is being walked: (chain, entered at its front, far end, come back)
+            open: Option<(usize, bool, Pt, bool)>,
+        }
+        let branches_at = |w: &Self, p: Pt| -> Vec<usize> { w.adj_of(p).iter().copied().filter(|&j| !w.done[j]).collect() };
+        let mut stack = vec![Frame { at, must_return, branches: branches_at(self, at), k: 0, open: None }];
+        while let Some(f) = stack.last_mut() {
+            // a branch is finished (its far end walked, or nothing there): retrace, or stay at the far end and stop
+            let mut close = f.open.take();
+            let mut deeper = None;
+            while close.is_none() && f.k < f.branches.len() {
+                let (k, j) = (f.k, f.branches[f.k]);
+                f.k += 1;
+                if self.done[j] {
+                    continue;
+                }
+                self.done[j] = true;
+                let ch = &self.skeleton[j];
+                let from_front = key(ch[0].p) == key(f.at);
+                self.emit_chain(tp, j, !from_front);
+                let far = if from_front { ch[ch.len() - 1].p } else { ch[0].p };
+                let ret = f.must_return || k + 1 < f.branches.len();
+                if self.adj_of(far).iter().any(|&q| !self.done[q]) {
+                    f.open = Some((j, from_front, far, ret));
+                    deeper = Some((far, ret));
+                    break;
+                }
+                close = Some((j, from_front, far, ret));
+            }
+            if let Some((far, ret)) = deeper {
+                let branches = branches_at(self, far);
+                stack.push(Frame { at: far, must_return: ret, branches, k: 0, open: None });
                 continue;
             }
-            self.done[j] = true;
-            let ch = &self.skeleton[j];
-            let from_front = key(ch[0].p) == key(at);
-            self.emit_chain(tp, j, !from_front);
-            let far = if from_front { ch[ch.len() - 1].p } else { ch[0].p };
-            let more = self.adj_of(far).iter().any(|&q| !self.done[q]);
-            let ret = must_return || k + 1 < branches.len();
-            if more {
-                self.walk(tp, far, ret);
-            }
-            if ret {
-                self.emit_chain(tp, j, from_front); // retrace back to the junction
-            } else {
-                self.cur = far;
-            }
-            if !ret {
-                return;
+            match close {
+                Some((j, from_front, _, true)) => self.emit_chain(tp, j, from_front), // retrace back to the junction
+                Some((_, _, far, false)) => {
+                    self.cur = far;
+                    stack.pop();
+                }
+                None => {
+                    self.cur = f.at;
+                    stack.pop();
+                }
             }
         }
-        self.cur = at;
     }
 }
 
@@ -4057,5 +4084,31 @@ mod chip_thinning_tests {
         assert!(f > 140.0 && f <= 150.0, "{f}");
         let lim = Material { machine: Some(MachineLimits { feed_xy: 120.0, ..Default::default() }), ..Default::default() };
         assert_eq!(chip_thinning(0.06, 0.5, 100.0, &lim), 120.0);
+    }
+}
+
+#[cfg(test)]
+mod skel_walk_tests {
+    use super::*;
+
+    /// Error log 2026-12-11: a V-carve of a big drawing stopped the web app with "Maximum call stack size exceeded";
+    /// the walk went one call deeper per junction. 300,000 junctions in a row must be walked, each piece once.
+    #[test]
+    fn a_skeleton_hundreds_of_thousands_of_junctions_deep_is_walked_without_running_out_of_stack() {
+        let n = 300_000;
+        let at = |i: usize| SkelPt { p: pt(i as f64 * 0.01, 0.0), r: 0.05 };
+        let skeleton: Vec<Vec<SkelPt>> = (0..n).map(|i| vec![at(i), at(i + 1)]).collect();
+        let mut adj: HashMap<Key, Vec<usize>> = HashMap::new();
+        for (i, ch) in skeleton.iter().enumerate() {
+            adj.entry(key(ch[0].p)).or_default().push(i);
+            adj.entry(key(ch[1].p)).or_default().push(i);
+        }
+        let start = skeleton[0][0].p;
+        let mut w = SkelWalk { skeleton: &skeleton, adj, done: vec![false; n], max_depth: 0.25, start: 0.0, tan_half: 1.0, cur: start };
+        let mut tp = Toolpath::default();
+        w.walk(&mut tp, start, false);
+        assert!(w.done.iter().all(|&d| d));
+        assert!(!tp.moves.is_empty());
+        assert_eq!(key(last_xy(&tp, start)), key(skeleton[n - 1][1].p), "the cut ends at the far end");
     }
 }

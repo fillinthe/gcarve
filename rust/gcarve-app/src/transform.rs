@@ -171,13 +171,13 @@ impl Canvas {
             let c = self.xf_pivot;
             let m = Affine::translate(c.x, c.y) * Affine::rotate(self.xf_angle) * Affine::translate(-c.x, -c.y);
             let pts: Vec<Pos2> = [pt(r.x0, r.y0), pt(r.x1, r.y0), pt(r.x1, r.y1), pt(r.x0, r.y1)].iter().map(|p| view.to_screen(m.apply(*p))).collect();
-            painter.extend(egui::Shape::dashed_line(&[pts.clone(), vec![pts[0]]].concat(), stroke, 5.0, 3.0));
+            painter.extend(gcarve_ui::widgets::dashed(&[pts.clone(), vec![pts[0]]].concat(), painter.clip_rect(), stroke, 5.0, 3.0));
             let pc = view.to_screen(c);
             painter.line_segment([pc, view.to_screen(m.apply(pt((r.x0 + r.x1) / 2.0, r.y1)))], stroke);
         } else {
             let hp = self.handle_points();
             let corners: Vec<Pos2> = [hp[0], hp[2], hp[4], hp[6], hp[0]].iter().map(|p| view.to_screen(*p)).collect();
-            painter.extend(egui::Shape::dashed_line(&corners, stroke, 5.0, 3.0));
+            painter.extend(gcarve_ui::widgets::dashed(&corners, painter.clip_rect(), stroke, 5.0, 3.0));
             let small = (corners[0].x - corners[2].x).abs() < 24.0 || (corners[0].y - corners[2].y).abs() < 24.0;
             for (i, p) in hp.iter().enumerate() {
                 if small && i % 2 == 1 {

@@ -88,7 +88,7 @@ impl Preview {
                 done.push(Shape::line(screen.clone(), Stroke::new(2.0, Color32::from_rgb(255, 200, 80))));
             }
             if *band == RAPID {
-                shapes.extend(Shape::dashed_line(&[screen[0], *screen.last().unwrap()], Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 120, 90, 110)), 4.0, 3.0));
+                shapes.extend(gcarve_ui::widgets::dashed(&[screen[0], *screen.last().unwrap()], painter.clip_rect(), Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 120, 90, 110)), 4.0, 3.0));
             } else {
                 shapes.push(Shape::line(screen, Stroke::new(1.2, BAND[*band])));
             }

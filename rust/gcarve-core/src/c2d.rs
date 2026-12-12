@@ -43,8 +43,26 @@ pub fn import_c2d(bytes: &[u8]) -> Result<(Document, String, Vec<C2dText>), Stri
     if bytes.starts_with(b"SQLite format 3\0") {
         from_sqlite(bytes)
     } else {
-        let v: Value = serde_json::from_slice(bytes).map_err(|_| "This isn't a Carbide Create project (.c2d) GCarve can read.".to_string())?;
+        // some programs save the text with a byte-order mark
+        let text = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
+        let v: Value = serde_json::from_slice(text).map_err(|_| not_c2d(&looks_like(bytes)))?;
         from_json(&v)
+    }
+}
+
+/// The refusal, with what the file looks like instead: the error log keeps no files, so this is all we learn
+fn not_c2d(found: &str) -> String {
+    format!("This isn't a Carbide Create project (.c2d) GCarve can read. {found}")
+}
+
+fn looks_like(bytes: &[u8]) -> String {
+    match bytes {
+        [] => "The file is empty.".into(),
+        [b'P', b'K', ..] => "It is a zip archive.".into(),
+        [0x1f, 0x8b, ..] => "It is a gzip archive.".into(),
+        _ if bytes.iter().all(|&b| b == 0) => "The file holds only zeros: it was not saved or copied completely.".into(),
+        _ if bytes.iter().find(|b| !b.is_ascii_whitespace()) == Some(&b'{') => "Its text is cut off or damaged.".into(),
+        _ => format!("It starts with {}.", bytes.iter().take(8).map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(" ")),
     }
 }
 
@@ -228,7 +246,8 @@ fn rotate_about(deg: f64, c: Pt) -> Affine {
 fn from_json(v: &Value) -> Result<(Document, String, Vec<C2dText>), String> {
     let d = &v["DOCUMENT_VALUES"];
     if !d.is_object() {
-        return Err("This isn't a Carbide Create project (.c2d) GCarve can read.".into());
+        let keys: Vec<&str> = v.as_object().map(|o| o.keys().take(6).map(|k| k.get(..24).unwrap_or(k)).collect()).unwrap_or_default();
+        return Err(not_c2d(&format!("It has no drawing settings (it holds: {}).", if keys.is_empty() { "nothing".into() } else { keys.join(", ") })));
     }
     let mut o = Out::default();
     o.board(num(&d["WIDTH"]), num(&d["HEIGHT"]), num(&d["THICKNESS"]), num(&d["RETRACT"]));
@@ -531,6 +550,19 @@ impl<'a> Sqlite<'a> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_file_that_is_no_project_says_what_it_looks_like() {
+        let err = |b: &[u8]| super::import_c2d(b).err().unwrap();
+        assert!(err(b"").ends_with("The file is empty."));
+        assert!(err(b"PK\x03\x04rest").ends_with("It is a zip archive."));
+        assert!(err(&[0; 64]).contains("only zeros"));
+        assert!(err(b"{\"DOCUMENT_VALUES\": {\"WID").ends_with("cut off or damaged."));
+        assert!(err(b"\x89PNG\r\n").ends_with("It starts with 89 50 4e 47 0d 0a."));
+        assert!(err(b"{\"version\": 3}").ends_with("(it holds: version)."));
+        // a byte-order mark in front of the text is no reason to refuse
+        assert!(super::import_c2d(b"\xef\xbb\xbf{\"DOCUMENT_VALUES\": {\"WIDTH\": 100, \"HEIGHT\": 50, \"THICKNESS\": 10}}").is_ok());
+    }
+
     use super::*;
     use crate::geom::bounds;
 

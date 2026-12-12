@@ -681,7 +681,7 @@ impl Canvas {
                 let fade = if self.paths_old { 0.35 } else { 1.0 };
                 let rapid = Stroke::new(1.0, c(0xff6b6b).gamma_multiply(fade));
                 for ch in &self.bands.rapids {
-                    painter.extend(Shape::dashed_line(&to(ch), rapid, 4.0, 2.0));
+                    painter.extend(gcarve_ui::widgets::dashed(&to(ch), painter.clip_rect(), rapid, 4.0, 2.0));
                 }
                 if self.show_width {
                     if let (Some(tex), Some([x0, y0, w, h])) = (&self.bands.texture, self.bands.rect) {
@@ -894,7 +894,7 @@ impl Canvas {
                 continue;
             }
             let (Some(a), Some(b)) = (centre(k.anchor), centre(k.target)) else { continue };
-            painter.extend(Shape::dashed_line(&[a, b], Stroke::new(1.0, col), 4.0, 2.0));
+            painter.extend(gcarve_ui::widgets::dashed(&[a, b], painter.clip_rect(), Stroke::new(1.0, col), 4.0, 2.0));
             painter.circle_filled(b, 3.0, col);
             let label = if k.expr.is_empty() { k.kind.clone() } else { format!("{} {}", k.kind, k.expr) };
             painter.text(a + (b - a) / 2.0 + egui::vec2(6.0, -4.0), egui::Align2::LEFT_BOTTOM, label, theme::font(10.0), col);
@@ -1006,7 +1006,7 @@ impl Canvas {
         let stroke = Stroke::new(1.0, col);
         let line = |p: Pos2, q: Pos2| {
             if preview {
-                painter.add(Shape::dashed_line(&[p, q], stroke, 4.0, 3.0));
+                painter.extend(gcarve_ui::widgets::dashed(&[p, q], painter.clip_rect(), stroke, 4.0, 3.0));
             } else {
                 painter.line_segment([p, q], stroke);
             }
@@ -1076,7 +1076,7 @@ impl Canvas {
         let n = ((sweep.abs() * r * f64::from(view.zoom)) / 4.0).clamp(8.0, 128.0) as usize;
         let pts: Vec<Pos2> = (0..=n).map(|k| at(a0 + sweep * k as f64 / n as f64)).collect();
         if preview {
-            painter.add(Shape::dashed_line(&pts, stroke, 4.0, 3.0));
+            painter.extend(gcarve_ui::widgets::dashed(&pts, painter.clip_rect(), stroke, 4.0, 3.0));
         } else {
             painter.add(Shape::line(pts.clone(), stroke));
         }

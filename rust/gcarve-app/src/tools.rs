@@ -1080,7 +1080,7 @@ impl Canvas {
                 if let Some(&a) = self.measure.first() {
                     let b = self.measure.get(1).copied().or(hover_snap.map(|s| s.to)).unwrap_or(a);
                     self.measure_seg = Some((a, b));
-                    painter.add(Shape::dashed_line(&[view.to_screen(a), view.to_screen(b)], Stroke::new(1.0, theme::orange()), 4.0, 3.0));
+                    painter.extend(gcarve_ui::widgets::dashed(&[view.to_screen(a), view.to_screen(b)], painter.clip_rect(), Stroke::new(1.0, theme::orange()), 4.0, 3.0));
                     painter.circle_filled(view.to_screen(a), 3.0, theme::orange());
                     painter.circle_filled(view.to_screen(b), 3.0, theme::orange());
                     let d = &self.doc;
@@ -1226,7 +1226,7 @@ impl Canvas {
                 if let (Some(&v), Some(hw)) = (self.dim_pts.first(), hover_w) {
                     let to = hover_snap.map(|s| s.to).unwrap_or(hw);
                     if self.dim_pts.len() == 1 {
-                        painter.add(Shape::dashed_line(&[view.to_screen(v), view.to_screen(to)], Stroke::new(1.0, theme::accent()), 4.0, 3.0));
+                        painter.extend(gcarve_ui::widgets::dashed(&[view.to_screen(v), view.to_screen(to)], painter.clip_rect(), Stroke::new(1.0, theme::accent()), 4.0, 3.0));
                     } else {
                         let a = self.dim_pts[1];
                         let r = (dist(v, a).min(dist(v, to)) * 0.6).clamp(0.05, 2.0);

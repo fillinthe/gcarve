@@ -73,7 +73,7 @@ impl Canvas {
                 continue;
             }
             let c = [rect.left_top(), rect.right_top(), rect.right_bottom(), rect.left_bottom(), rect.left_top()];
-            painter.extend(egui::Shape::dashed_line(&c, Stroke::new(1.0, Color32::from_rgb(0xc9, 0xa9, 0xff)), 4.0, 2.0));
+            painter.extend(gcarve_ui::widgets::dashed(&c, painter.clip_rect(), Stroke::new(1.0, Color32::from_rgb(0xc9, 0xa9, 0xff)), 4.0, 2.0));
         }
     }
 

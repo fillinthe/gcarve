@@ -454,6 +454,11 @@ pub fn import_file(name: &str, bytes: &[u8], host: &mut Host) {
     let unit = r.unit;
     if !gcarve_core::relief::size_to(&tris, &mut r, unit) {
         (r.unit, r.w, r.h) = (0.0, doc.material.w * 0.5, doc.material.h * 0.5);
+    } else if r.w.max(r.h) > 10.0 * doc.material.w.max(doc.material.h) {
+        // over ten boards wide at its true size (a wrong unit or a broken file; error log #411: one miles wide never
+        // finished its 3D toolpath): fitted into half the board, proportions kept, the size note says so
+        let k = 0.5 * (doc.material.w / r.w).min(doc.material.h / r.h);
+        (r.unit, r.w, r.h, r.depth) = (0.0, r.w * k, r.h * k, r.depth * k);
     }
     r.x = (doc.material.w - r.w) / 2.0;
     r.y = (doc.material.h - r.h) / 2.0;
@@ -480,7 +485,11 @@ fn size_note(doc: &Document, r: &Relief) -> String {
     let read = UNITS.iter().find(|(v, _)| (v - r.unit).abs() < 1e-9).map_or("", |(_, n)| n);
     let m = &doc.material;
     // short first: the status line shows about 70 characters
-    let what = i18n::tf("{name}: {size} (from {read})", &[("name", &r.name), ("size", &size), ("read", &read)]);
+    let what = if r.unit == 0.0 {
+        i18n::tf("{name}: {size}, fitted to the board", &[("name", &r.name), ("size", &size)])
+    } else {
+        i18n::tf("{name}: {size} (from {read})", &[("name", &r.name), ("size", &size), ("read", &read)])
+    };
     let hint = if r.depth > m.t + 1e-6 {
         i18n::t("Thicker than the board")
     } else if r.w > m.w + 1e-6 || r.h > m.h + 1e-6 {

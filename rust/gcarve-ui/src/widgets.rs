@@ -891,3 +891,62 @@ mod list_row_tests {
         assert_eq!(frame(click(egui::pos2(row_rect.right() - 4.0, row_rect.center().y))), (true, false), "the row gets a click beside it");
     }
 }
+
+/// A dashed line through `points`, kept to what lies inside `clip` (the visible area). egui makes one shape per
+/// dash, so a line running far off screen (zoomed right in, a model kilometers wide) asked for billions of them:
+/// out of memory on the desktop, "capacity overflow" in a phone's browser (error log #411). Each segment is cut to
+/// `clip` widened by one dash period, its start moved back onto the pattern so the dashes don't crawl while panning.
+pub fn dashed(points: &[egui::Pos2], clip: Rect, stroke: Stroke, dash: f32, gap: f32) -> Vec<egui::Shape> {
+    // in f64: at 1e12 px an f32 can't tell one screen pixel from the next
+    let period = f64::from(dash + gap);
+    let r = clip.expand(dash + gap);
+    let (rx0, ry0, rx1, ry1) = (f64::from(r.min.x), f64::from(r.min.y), f64::from(r.max.x), f64::from(r.max.y));
+    let mut out = Vec::new();
+    for w in points.windows(2) {
+        let (ax, ay, bx, by) = (f64::from(w[0].x), f64::from(w[0].y), f64::from(w[1].x), f64::from(w[1].y));
+        let (dx, dy) = (bx - ax, by - ay);
+        let len = dx.hypot(dy);
+        if !(len.is_finite() && len > 0.0) {
+            continue;
+        }
+        // Liang–Barsky: the part of a..b inside r, as t0..t1
+        let (mut t0, mut t1) = (0.0_f64, 1.0_f64);
+        for (p, q) in [(-dx, ax - rx0), (dx, rx1 - ax), (-dy, ay - ry0), (dy, ry1 - ay)] {
+            if p == 0.0 {
+                if q < 0.0 {
+                    t1 = -1.0;
+                }
+            } else if p < 0.0 {
+                t0 = t0.max(q / p);
+            } else {
+                t1 = t1.min(q / p);
+            }
+        }
+        if t0 >= t1 {
+            continue;
+        }
+        let s = ((t0 * len) / period).floor() * period / len;
+        let at = |t: f64| egui::pos2((ax + dx * t) as f32, (ay + dy * t) as f32);
+        egui::Shape::dashed_line_many(&[at(s), at(t1)], stroke, dash, gap, &mut out);
+    }
+    out
+}
+
+#[cfg(test)]
+mod dashed_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_far_past_the_screen_gives_only_the_dashes_on_screen() {
+        let screen = Rect::from_min_size(pos2(0.0, 0.0), vec2(1000.0, 800.0));
+        let huge = [pos2(-1e12, 400.0), pos2(1e12, 400.0), pos2(1e12, 1e12)];
+        let n = dashed(&huge, screen, Stroke::new(1.0, Color32::WHITE), 4.0, 2.0).len();
+        assert!((160..=180).contains(&n), "{n} dashes"); // 1006 px across / 6 px a period, the corner off screen
+        // on screen it matches egui's own
+        let small = [pos2(10.0, 10.0), pos2(200.0, 10.0)];
+        assert_eq!(dashed(&small, screen, Stroke::new(1.0, Color32::WHITE), 4.0, 2.0).len(), egui::Shape::dashed_line(&small, Stroke::new(1.0, Color32::WHITE), 4.0, 2.0).len());
+        // nothing on screen, nothing drawn; broken points are skipped
+        assert!(dashed(&[pos2(-50.0, -50.0), pos2(-50.0, 5000.0)], screen, Stroke::new(1.0, Color32::WHITE), 4.0, 2.0).is_empty());
+        assert!(dashed(&[pos2(f32::NAN, 0.0), pos2(5.0, 5.0)], screen, Stroke::new(1.0, Color32::WHITE), 4.0, 2.0).is_empty());
+    }
+}
